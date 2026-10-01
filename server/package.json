@@ -6,7 +6,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js"
   },
-  "author": "Sukriti Sharma",
+  "author": "Hitesh Lohiya",
   "license": "ISC",
   "description": "Decoupled RESTful API for Natours MERN application",
   "dependencies": {
