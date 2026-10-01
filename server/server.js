@@ -1,66 +1,52 @@
+// 1) Handle uncaught exceptions at the very top before any modules load
+process.on("uncaughtException", (err) => {
+  console.error("UNCAUGHT EXCEPTION! 💥 Shutting down...");
+  console.error(err.name, err.message, err.stack);
+  process.exit(1);
+});
+
 const mongoose = require("mongoose");
 const dotenv = require("dotenv");
 dotenv.config({ path: "./config.env" });
 
 const app = require("./app.js");
 
-// const DB = process.env.DATABASE.replace(
-//   "<password>",
-//   process.env.DATABASE_PASSWORD
-// );
+// Resolve database connection string
+let DB = process.env.MONGO_URI;
+if (!DB && process.env.DATABASE) {
+  DB = process.env.DATABASE.replace(
+    "<PASSWORD>",
+    encodeURIComponent(process.env.DATABASE_PASSWORD || "")
+  );
+}
 
-// mongoose
-//   .connect(DB, {
-//     useNewUrlParser: true,
-//     useUnifiedTopology: true,
-//   })
-//   .then(() => {
-//     console.log("Connected to MongoDB!");
-//   })
-//   .catch((err) => {
-//     console.error("MongoDB connection error:", err);
-//     process.exit(1); // Gracefully exit the app on connection error
-//   });
-
-const DB = process.env.MONGO_URI;
-
+// Connect to MongoDB using modern Mongoose options
 mongoose
-  .connect(DB, {
-    useNewUrlParser: true, // Optional with newer drivers
-    useUnifiedTopology: true, // Optional with newer drivers
-  })
-  .then(() => console.log("Connected to MongoDB!"))
+  .connect(DB)
+  .then(() => console.log("Connected to MongoDB successfully!"))
   .catch((err) => {
-    console.error("MongoDB connection error:", err);
-    process.exit(1); // Exit the app on connection error
+    console.error("MongoDB connection error:", err.message);
+    process.exit(1);
   });
 
 const port = process.env.PORT || 3000;
 const server = app.listen(port, () => {
-  console.log(`App running on port ${port}`);
+  console.log(`Server running on port ${port} in ${process.env.NODE_ENV || "development"} mode`);
 });
 
-// Here basically on unhandledrejection we gracefull shut down the app
+// Handle unhandled promise rejections gracefully
 process.on("unhandledRejection", (err) => {
-  console.log("UNHANDLED REJECTION! 💥 Shutting down...");
-  // Usually we first shut down the server and then the application. SMOOTH
+  console.error("UNHANDLED REJECTION! 💥 Shutting down...");
+  console.error(err.name, err.message);
   server.close(() => {
     process.exit(1);
   });
 });
 
-// Similar to what we did above we'll do the same for our deployment
-// Render basically sends a sigterm signal which shuts down the app abruptly, we want to shut down gracefully
-// Basically it will first handle the pending request and then shut down gracefully
+// Handle SIGTERM (e.g., Render, Railway, Docker graceful shutdown)
 process.on("SIGTERM", () => {
-  console.log("SIGTERM RECIEVED, Shutting down gracefully");
+  console.log("👋 SIGTERM RECEIVED. Shutting down gracefully...");
   server.close(() => {
-    console.log("💥 Process terminated...");
-    // Here we do not use process.exit, because the sigterm will automatically shut down the process
+    console.log("💥 Process terminated.");
   });
-});
-
-process.on("uncaughtException", (err) => {
-  console.log("UNCAUGHT EXCEPTION! 💥 Shutting down...");
-  process.exit(1);
 });

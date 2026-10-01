@@ -1,59 +1,74 @@
-import fs from "fs";
-import dotenv from "dotenv";
-import mongoose from "mongoose";
-import Tour from "../../models/tourModel.js";
-import User from "../../models/userModel.js";
-import Review from "../../models/reviewModel.js";
+const fs = require("fs");
+const path = require("path");
+const dotenv = require("dotenv");
+const mongoose = require("mongoose");
 
-dotenv.config();
+// Load environment variables from server root config.env
+dotenv.config({ path: path.join(__dirname, "../../config.env") });
 
-const DB = process.env.DATABASE.replace(
-  "<PASSWORD>",
-  process.env.DATABASE_PASSWORD
-);
+const Tour = require("../../models/tourModel.js");
+const User = require("../../models/userModel.js");
+const Review = require("../../models/reviewModel.js");
 
-mongoose.connect(DB).then((con) => {
-  console.log("DB connection successful");
-});
+// Resolve database connection string
+let DB = process.env.MONGO_URI;
+if (!DB && process.env.DATABASE) {
+  DB = process.env.DATABASE.replace(
+    "<PASSWORD>",
+    encodeURIComponent(process.env.DATABASE_PASSWORD || "")
+  );
+}
 
-/////Read Json file
+mongoose
+  .connect(DB)
+  .then(() => console.log("DB connection successful for data script!"))
+  .catch((err) => {
+    console.error("DB connection error:", err.message);
+    process.exit(1);
+  });
+
+// Read JSON files
 const tours = JSON.parse(
-  fs.readFileSync("./dev-data/data/tours.json", "utf-8")
+  fs.readFileSync(path.join(__dirname, "tours.json"), "utf-8")
 );
 const users = JSON.parse(
-  fs.readFileSync("./dev-data/data/users.json", "utf-8")
+  fs.readFileSync(path.join(__dirname, "users.json"), "utf-8")
 );
 const reviews = JSON.parse(
-  fs.readFileSync("./dev-data/data/reviews.json", "utf-8")
+  fs.readFileSync(path.join(__dirname, "reviews.json"), "utf-8")
 );
 
-///import data to database
+// Import data into DB
 const importData = async () => {
   try {
-    //await Tour.create(tours);
+    await Tour.create(tours);
     await User.create(users, { validateBeforeSave: false });
-    //await Review.create(reviews);
-    console.log("Data successfully loaded");
-  } catch (error) {
-    console.log(error);
+    await Review.create(reviews);
+    console.log("Data successfully loaded into MongoDB!");
+  } catch (err) {
+    console.error("Error importing data:", err);
   }
   process.exit();
 };
 
-/// delete all data from collection
+// Delete all data from DB
 const deleteData = async () => {
   try {
-    //await Tour.deleteMany();
+    await Tour.deleteMany();
     await User.deleteMany();
-    //await Review.deleteMany();
-    console.log("Data successfully deleted");
-  } catch (error) {
-    console.log(error);
+    await Review.deleteMany();
+    console.log("Data successfully deleted from MongoDB!");
+  } catch (err) {
+    console.error("Error deleting data:", err);
   }
   process.exit();
 };
+
 if (process.argv[2] === "--import") {
   importData();
 } else if (process.argv[2] === "--delete") {
   deleteData();
+} else {
+  console.log("Please specify --import or --delete option.");
+  process.exit();
 }

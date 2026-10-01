@@ -1,64 +1,16 @@
-// const nodemailer = require('nodemailer');
-
-// const sendEmail = async (options) => {
-//   // 1) We need to create a transporter
-//   // We will use a service like gmail to send emails
-//   // const transporter = nodemailer.createTransport({
-//   //     service: 'Gmail',
-//   //     auth: {
-//   //         user: process.env.EMAIL_USERNAME,
-//   //         pass: process.env.EMAIL_PASSWORD
-//   //     }
-//   // })
-//   // Activate in gmail "less secure app" option
-//   // Gmail is not at all a good service for a production app to send gmails.
-//   // Right now we will use a development service which fakes to send emails to real addresses. But in reality these emails end up trapped in a development inbox, so that we can take a look at how they will look in production
-//   // Service is called mailtrap.io
-//   const transporter = nodemailer.createTransport({
-//     host: process.env.EMAIL_HOST,
-//     PORT: process.env.EMAIL_PORT,
-//     auth: {
-//       user: process.env.EMAIL_USERNAME,
-//       pass: process.env.EMAIL_PASSWORD,
-//     },
-//   });
-
-//   // 2) We need to define the email options
-//   const mailOptions = {
-//     from: 'sukriti.001sharma@gmail.com',
-//     to: options.email,
-//     subject: options.subject,
-//     text: options.message,
-//     // html: options.html,
-//   };
-
-//   // 3) Actually send the email
-//   await transporter.sendMail(mailOptions);
-// };
-
-// module.exports = sendEmail;
-
-// The above code was a simple example of how to send email using nodemailer
-// Below we are making a a class,which we will basically call in our frontend whenever we want to send an email
 const nodemailer = require("nodemailer");
-const pug = require("pug");
 const { convert } = require("html-to-text");
 
 module.exports = class Email {
   constructor(user, url) {
     this.to = user.email;
-    this.firstName = user.name.split(" ")[0];
+    this.firstName = user.name ? user.name.split(" ")[0] : "Explorer";
     this.url = url;
-    this.from = `<${process.env.EMAIL_FROM}>`;
+    this.from = process.env.EMAIL_FROM || "Natours <admin@natours.io>";
   }
 
-  // This method is to create a new transporter
   newTransport() {
-    // If we are in production we will send real emails using Brevo
-    // Using SMTP relay and Brevo service
-    // For Now BREVO-SERVICE IS NOT Working, we'll figure this out later
-    // For now for production, we Will use the mailtrappper only
-    if (process.env.NODE_ENV === "production") {
+    if (process.env.NODE_ENV === "production" && process.env.BREVO_HOST) {
       return nodemailer.createTransport({
         host: process.env.BREVO_HOST,
         port: process.env.BREVO_PORT,
@@ -69,20 +21,9 @@ module.exports = class Email {
       });
     }
 
-    // if (process.env.NODE_ENV === "production") {
-    //   return nodemailer.createTransport({
-    //     service: "SendGrid",
-    //     auth: {
-    //       user: process.env.SENDGRID_USERNAME,
-    //       pass: process.env.SENDGRID_PASSWORD,
-    //     },
-    //   });
-    // }
-
-    // If we are in development then simple we will send fake emails using mail trapper, instead of going into a real mail address the mails will be caught in a mailtrap inbox
     return nodemailer.createTransport({
-      host: process.env.EMAIL_HOST,
-      port: process.env.EMAIL_PORT,
+      host: process.env.EMAIL_HOST || "sandbox.smtp.mailtrap.io",
+      port: process.env.EMAIL_PORT || 2525,
       auth: {
         user: process.env.EMAIL_USERNAME,
         pass: process.env.EMAIL_PASSWORD,
@@ -90,46 +31,58 @@ module.exports = class Email {
     });
   }
 
-  // Send the actual email
-  // This send method will send a template and a subject to the user
-  // This subject will be the name of the email, that user sees on his mail box.
-  async send(template, subject) {
-    // 1) Render HTML based on a pug template
-    const html = pug.renderFile(`${__dirname}/../views/email/${template}.pug`, {
-      // Basically we are passing this data in our pug templates
-      firstName: this.firstName,
-      url: this.url,
-      subject,
-    });
+  generateHtml(template, subject) {
+    if (template === "welcome") {
+      return `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+          <h2 style="color: #059669; margin-top: 0;">Welcome to Natours, ${this.firstName}!</h2>
+          <p style="color: #475569; line-height: 1.6;">We're thrilled to have you join our global community of adventurers and explorers.</p>
+          <p style="color: #475569; line-height: 1.6;">Ready to book your next mountain or forest trek? Head over to your profile to get started:</p>
+          <div style="margin: 24px 0;">
+            <a href="${this.url}" style="background-color: #059669; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">View Profile</a>
+          </div>
+          <p style="color: #94a3b8; font-size: 12px; margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 16px;">© ${new Date().getFullYear()} Natours Inc. All rights reserved.</p>
+        </div>
+      `;
+    }
 
-    // 2) Define email options
+    // Password reset template
+    return `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+        <h2 style="color: #059669; margin-top: 0;">Password Reset Request</h2>
+        <p style="color: #475569; line-height: 1.6;">Hi ${this.firstName},</p>
+        <p style="color: #475569; line-height: 1.6;">Forgot your password? Click the link below to set a new password. This link is valid for 10 minutes:</p>
+        <div style="margin: 24px 0;">
+          <a href="${this.url}" style="background-color: #059669; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">Reset Your Password</a>
+        </div>
+        <p style="color: #475569; font-size: 13px;">If you didn't request a password reset, please ignore this email.</p>
+        <p style="color: #94a3b8; font-size: 12px; margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 16px;">© ${new Date().getFullYear()} Natours Inc. All rights reserved.</p>
+      </div>
+    `;
+  }
+
+  async send(template, subject) {
+    const html = this.generateHtml(template, subject);
+
     const mailOptions = {
-      from: `sukriti.001sharma@gmail.com`,
+      from: this.from,
       to: this.to,
       subject,
-      // We are basically sending the rendered html in the email
       html,
-      // It's a good practice to send all the text from the html
-      text: convert(html, {
-        wordwrap: 130,
-      }),
+      text: convert(html, { wordwrap: 130 }),
     };
 
-    // 3) Create a transport and send email
     await this.newTransport().sendMail(mailOptions);
   }
 
-  // These below two methods are simple calling the bove send method by passing in the pug templates and subjects
   async sendWelcome() {
-    // This welcome is a pug template that we are gonna send via mail
     await this.send("welcome", "Welcome to the Natours Family!");
   }
 
-  // Here we are sending a passwordReset pug template to the user via mail
   async sendPasswordReset() {
     await this.send(
       "passwordReset",
-      "Your password reset token (valid for only 10 minutes)"
+      "Your password reset token (valid for 10 minutes)"
     );
   }
 };

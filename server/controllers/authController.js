@@ -16,9 +16,11 @@ const createSendToken = (user, statusCode, res) => {
   const token = signToken(user._id);
   const cookieOptions = {
     expires: new Date(
-      Date.now() + process.env.JWT_COOKIE_EXPIRES_IN * 24 * 60 * 60 * 1000
+      Date.now() + (process.env.JWT_COOKIE_EXPIRES_IN || 90) * 24 * 60 * 60 * 1000
     ),
     httpOnly: true,
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    secure: process.env.NODE_ENV === "production",
   };
   if (process.env.NODE_ENV === "production") cookieOptions.secure = true;
 
@@ -46,8 +48,12 @@ exports.signup = catchAsync(async (req, res, next) => {
 
   // Sending a welcome email, when user signs up
   // This url is basically the url where user can upload user photo, basically /me(See welcome template in views in emails folder)
-  const url = `${req.protocol}://${req.get("host")}/me`;
-  await new Email(newUser, url).sendWelcome();
+  const url = `${process.env.CLIENT_URL || "http://localhost:5173"}/me`;
+  try {
+    await new Email(newUser, url).sendWelcome();
+  } catch (err) {
+    console.error("Welcome email delivery skipped (credentials not configured):", err.message);
+  }
 
   // Sending a jwt token in cookies to log in the user
   createSendToken(newUser, 201, res);
@@ -75,6 +81,8 @@ exports.logout = (req, res) => {
   res.cookie("jwt", "loggedout", {
     expires: new Date(Date.now() + 10 * 1000),
     httpOnly: true,
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    secure: process.env.NODE_ENV === "production",
   });
   res.status(200).json({ status: "success" });
 };
@@ -181,9 +189,7 @@ exports.forgotPassword = catchAsync(async (req, res, next) => {
 
   // 3) Send it to user's email
   try {
-    const resetURL = `${req.protocol}://${req.get(
-      "host"
-    )}/api/v1/users/resetPassword/${resetToken}`;
+    const resetURL = `${process.env.CLIENT_URL || "http://localhost:5173"}/reset-password/${resetToken}`;
 
     // Calling the email class in email.js(see utils), this will send the reset password to the user's email
     await new Email(user, resetURL).sendPasswordReset();
