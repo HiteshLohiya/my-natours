@@ -1,5 +1,6 @@
 // Modelling reviews Model
 const mongoose = require("mongoose");
+const AppError = require("../utils/appError");
 const Tour = require("./tourModel.js");
 
 const reviewSchema = new mongoose.Schema(
@@ -49,49 +50,31 @@ reviewSchema.pre(/^find/, function (next) {
   next();
 });
 
-// Calculating average rating for tours when a review is created, updated or deleted
-reviewSchema.statics.calAverageRatings = async function (tourId) {
-  const stats = await this.aggregate([
-    {
-      $match: { tour: tourId },
-    },
-    {
-      $group: {
-        _id: "$tour",
-        // add one to the each document
-        nRating: { $sum: 1 },
-        // Calculate the average of the ratings
-        avgRating: { $avg: "$rating" },
-      },
-    },
-  ]);
+// Use the mutation's session so both the review and its summary commit together.
+reviewSchema.statics.calAverageRatings = async function (tourId, session) {
+  const [stats] = await this.aggregate([
+    { $match: { tour: tourId } },
+    { $group: { _id: "$tour", count: { $sum: 1 }, average: { $avg: "$rating" } } },
+  ]).session(session);
 
-  if (stats.length > 0) {
-    await Tour.findByIdAndUpdate(tourId, {
-      ratingsQuantity: stats[0].nRating,
-      ratingsAverage: stats[0].avgRating,
-    });
-  } else {
-    await Tour.findByIdAndUpdate(tourId, {
-      ratingsQuantity: 0,
-      ratingsAverage: 4.5,
-    });
-  }
+  const result = await Tour.updateOne(
+    { _id: tourId },
+    {
+      $set: { ratingsQuantity: stats?.count ?? 0, ratingsAverage: stats?.average ?? 4.5 },
+      // Ensure concurrent transactions conflict even if rounded summaries are equal.
+      $inc: { __v: 1 },
+    },
+    { session }
+  );
+  if (!result.matchedCount) throw new AppError("Tour not found.", 404);
 };
 
-reviewSchema.post("save", function () {
-  this.constructor.calAverageRatings(this.tour);
+reviewSchema.post("save", async function (review) {
+  await this.constructor.calAverageRatings(review.tour, this.$session());
 });
 
-// Important:- In a document middleware this refers to the current document and in a query middleware this referes to the current query
-reviewSchema.pre(/^findOneAnd/, async function (next) {
-  // The goal is to get access to the current review document, this points to the current query
-  this.r = await this.findOne();
-  next();
-});
-
-reviewSchema.post(/^findOneAnd/, async function () {
-  this.r.constructor.calAverageRatings(this.r.tour);
+reviewSchema.post(["findOneAndUpdate", "findOneAndDelete"], async function (review) {
+  if (review) await this.model.calAverageRatings(review.tour, this.getOptions().session);
 });
 
 const Review = mongoose.model("Review", reviewSchema);

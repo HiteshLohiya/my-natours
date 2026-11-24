@@ -1,23 +1,96 @@
-const Review = require("../models/reviewModel.js");
-const catchAsync = require("../utils/catchAsync.js");
-const AppError = require("../utils/appError.js");
-const factory = require("./handlerFactory.js");
+const mongoose = require("mongoose");
+const Review = require("../models/reviewModel");
+const Tour = require("../models/tourModel");
+const catchAsync = require("../utils/catchAsync");
+const AppError = require("../utils/appError");
+const factory = require("./handlerFactory");
 
-exports.setTourUserIds = (req, res, next) => {
-  // Geting tour ID from req.params
-  if (!req.body.tour) {
-    req.body.tour = req.params.tourId;
+function validateId(id, name) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw new AppError(`A valid ${name} ID is required.`, 400);
   }
-  // Geting user ID from the logged in user present in req.user
-  if (!req.body.user) {
-    req.body.user = req.user.id;
+}
+
+async function requireTour(id, session) {
+  validateId(id, "tour");
+  if (!(await Tour.exists({ _id: id }).session(session))) {
+    throw new AppError("Tour not found.", 404);
+  }
+}
+
+function reviewFilter(req) {
+  validateId(req.params.id, "review");
+  const filter = { _id: req.params.id };
+  if (req.params.tourId) filter.tour = req.params.tourId;
+  return filter;
+}
+
+function mutationFilter(req) {
+  const filter = reviewFilter(req);
+  if (req.user.role !== "admin") filter.user = req.user.id;
+  return filter;
+}
+
+function requireReview(review) {
+  if (!review) throw new AppError("Review not found.", 404);
+  return review;
+}
+
+exports.checkNestedTour = catchAsync(async (req, res, next) => {
+  if (req.params.tourId) {
+    // Creation checks existence inside its write transaction.
+    if (req.method !== "POST") await requireTour(req.params.tourId, null);
+    if (req.query.tour !== undefined) {
+      throw new AppError("The nested route already specifies the tour.", 400);
+    }
   }
   next();
-};
+});
 
 exports.getAllReviews = factory.getAll(Review);
-exports.createReview = factory.createOne(Review);
 
-exports.getReview = factory.getOne(Review);
-exports.deleteReview = factory.deleteOne(Review);
-exports.updateReview = factory.updateOne(Review);
+exports.getReview = catchAsync(async (req, res) => {
+  const review = requireReview(await Review.findOne(reviewFilter(req)));
+  res.status(200).json({ status: "success", data: { data: review } });
+});
+
+exports.createReview = catchAsync(async (req, res) => {
+  const { review, rating, tour, user } = req.body;
+  if (user !== undefined && (typeof user !== "string" || user.toLowerCase() !== req.user.id)) {
+    throw new AppError("You can only create reviews as yourself.", 403);
+  }
+  const tourId = req.params.tourId || tour;
+  validateId(tourId, "tour");
+  if (req.params.tourId && tour !== undefined &&
+      (!mongoose.isObjectIdOrHexString(tour) || tour.toLowerCase() !== tourId.toLowerCase())) {
+    throw new AppError("The tour must match the nested route.", 400);
+  }
+
+  const created = await mongoose.connection.transaction(async (session) => {
+    await requireTour(tourId, session);
+    return new Review({ review, rating, tour: tourId, user: req.user.id }).save({ session });
+  });
+  res.status(201).json({ status: "success", data: { data: created } });
+});
+
+exports.updateReview = catchAsync(async (req, res) => {
+  const filter = mutationFilter(req);
+  const fields = Object.keys(req.body);
+  if (!fields.length || fields.some((key) => !["review", "rating"].includes(key))) {
+    throw new AppError("Only review text and rating can be updated.", 400);
+  }
+  const updated = await mongoose.connection.transaction(async (session) =>
+    requireReview(await Review.findOneAndUpdate(filter, { $set: req.body }, {
+      new: true, runValidators: true, session,
+    }))
+  );
+  res.status(200).json({ status: "success", data: { data: updated } });
+});
+
+exports.deleteReview = catchAsync(async (req, res) => {
+  const filter = mutationFilter(req);
+  await mongoose.connection.transaction(async (session) =>
+    requireReview(await Review.findOneAndDelete(filter, { session }))
+  );
+  res.status(204).end();
+});

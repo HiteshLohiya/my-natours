@@ -5,7 +5,7 @@ const authController = require("../controllers/authController.js");
 
 const router = express.Router({ mergeParams: true });
 
-router.use(authController.protect);
+router.use(authController.protect, reviewController.checkNestedTour);
 
 router
   .route("/")
@@ -13,7 +13,6 @@ router
   // Only a user can create review
   .post(
     authController.restrictTo("user"),
-    reviewController.setTourUserIds,
     reviewController.createReview
   );
 
@@ -29,5 +28,16 @@ router
     authController.restrictTo("admin", "user"),
     reviewController.updateReview
   );
+
+// Keep review validation errors useful in both development and production.
+router.use((err, req, res, next) => {
+  if (err.name === "ValidationError" || err.name === "CastError") {
+    return res.status(400).json({ status: "fail", message: "Invalid review data." });
+  }
+  if (err.code === 11000) {
+    return res.status(409).json({ status: "fail", message: "You already reviewed this tour." });
+  }
+  next(err);
+});
 
 module.exports = router;

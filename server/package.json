@@ -4,6 +4,8 @@
   "main": "app.js",
   "scripts": {
     "start": "node server.js",
+    "test:payments": "node --test tests/payments.test.js",
+    "test:reviews": "node --test tests/reviews.test.js",
     "dev": "nodemon server.js"
   },
   "author": "Hitesh Lohiya",
