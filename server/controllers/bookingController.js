@@ -71,7 +71,7 @@ async function fulfillBooking(session) {
   const alreadyFulfilled = () => Booking.exists(booking).read("primary").readConcern("majority");
   if (await alreadyFulfilled()) return;
 
-  const [user, tour] = await Promise.all([User.exists({ _id: userId }), Tour.exists({ _id: tourId })]);
+  const [user, tour] = await Promise.all([User.exists({ _id: userId }, { historical: true }), Tour.exists({ _id: tourId }, { historical: true })]);
   if (!user || !tour) throw new AppError("Checkout user or tour unavailable.", 400);
 
   try {
@@ -103,11 +103,28 @@ exports.webhookCheckout = async (req, res) => {
   }
 };
 
-exports.createBooking = factory.createOne(Booking);
+exports.createBooking = catchAsync(async (req, res) => {
+  const body = req.body || {};
+  if (Object.keys(body).some(k => !["tour", "user", "price", "paid"].includes(k))) {
+    throw new AppError("Invalid booking fields.", 400);
+  }
+  const booking = new Booking(body);
+  await booking.validate();
+  const [tour, user] = await Promise.all([
+    Tour.exists({ _id: booking.tour }, { includeSecret: req.user.role === "admin" }),
+    User.exists({ _id: booking.user }),
+  ]);
+  if (!tour || !user) throw new AppError("Booking user or tour not found.", 404);
+  await booking.save();
+  res.status(201).json({ status: "success", data: { data: booking } });
+});
 exports.getBooking = factory.getOne(Booking);
 exports.getAllBookings = factory.getAll(Booking);
-exports.updateBooking = factory.updateOne(Booking);
-exports.deleteBooking = factory.deleteOne(Booking);
+exports.updateBooking = factory.updateOne(Booking, ["price", "paid"], { stripeCheckoutSessionId: { $exists: false } });
+exports.deleteBooking = catchAsync(async (req) => {
+  if (!(await Booking.exists({ _id: req.params.id }))) throw new AppError("Booking not found.", 404);
+  throw new AppError("Historical bookings must be retained.", 409);
+});
 
 
 exports.getMyTours = catchAsync(async (req, res, next) => {

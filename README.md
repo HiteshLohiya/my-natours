@@ -117,3 +117,5 @@ its configured expiry unless account/password checks reject it. Only configure
 Authentication limits are in-memory per process and reset on restart.
 
 From the repository root, run all isolated review, payment, upload, email and session regression tests with `node --test server/tests/*.test.js client/tests/*.test.js`.
+
+The [backend correctness guide](docs/backend-correctness.md) covers the manual slug index migration, booking history, local seed importer and disposable MongoDB tests.

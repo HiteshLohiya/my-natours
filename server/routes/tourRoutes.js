@@ -45,7 +45,8 @@ router
     authController.restrictTo("admin", "lead-guide"),
     tourController.uploadTourImages,
     tourController.resizeTourImages,
-    tourController.updateTour
+    tourController.updateTour,
+    tourController.cleanupFailedImages
   )
   .delete(
     authController.protect,

@@ -82,7 +82,8 @@ userSchema.pre("save", async function (next) {
 
 // A query middleware to only show active users
 userSchema.pre(/^find/, function (next) {
-  this.find({ active: { $ne: false } });
+  if (!this.options.historical) this.where({ active: { $ne: false } });
+  delete this.options.historical;
   next();
 });
 

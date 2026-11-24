@@ -93,4 +93,8 @@ exports.updateUser = catchAsync(async (req, res, next) => {
   if (!user) return next(new AppError("User not found.", 404));
   res.json({ status: "success", data: { data: user.profile() } });
 });
-exports.deleteUser = factory.deleteOne(User);
+exports.deleteUser = catchAsync(async (req, res) => {
+  const user = await User.findByIdAndUpdate(req.params.id, { $set: { active: false } });
+  if (!user) throw new AppError("User not found.", 404);
+  res.status(204).end();
+});

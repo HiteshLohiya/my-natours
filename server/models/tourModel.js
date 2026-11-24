@@ -1,4 +1,6 @@
 const mongoose = require("mongoose");
+const { money, positiveInteger } = require("../utils/schemaNumbers");
+const AppError = require("../utils/appError");
 const slugify = require("slugify");
 // const validator = require('validator');
 
@@ -15,13 +17,14 @@ const tourSchema = new mongoose.Schema(
       minlength: [10, "A tour name must have more or equal then 10 characters"],
       // validate: [validator.isAlpha, 'Tour name must only contain characters']
     },
-    slug: String,
+    slug: { type: String, required: true },
+    archived: { type: Boolean, default: false, select: false },
     duration: {
-      type: Number,
+      ...positiveInteger,
       required: [true, "A tour must have a duration"],
     },
     maxGroupSize: {
-      type: Number,
+      ...positiveInteger,
       required: [true, "A tour must have a group size"],
     },
     difficulty: {
@@ -44,19 +47,10 @@ const tourSchema = new mongoose.Schema(
       default: 0,
     },
     price: {
-      type: Number,
+      ...money,
       required: [true, "A tour must have a price"],
     },
-    priceDiscount: {
-      type: Number,
-      validate: {
-        validator: function (val) {
-          // This custom validator only works on .CREATE OR .SAVE!!!.
-          return val < this.price;
-        },
-        message: "Discount price ({VALUE}) should be below regular price",
-      },
-    },
+    priceDiscount: { ...money },
     summary: {
       type: String,
       trim: true,
@@ -73,7 +67,7 @@ const tourSchema = new mongoose.Schema(
     images: [String],
     createdAt: {
       type: Date,
-      default: Date.now(),
+      default: Date.now,
       select: false,
     },
     startDates: [Date],
@@ -125,6 +119,8 @@ const tourSchema = new mongoose.Schema(
     ],
   },
   {
+    optimisticConcurrency: true,
+    autoIndex: false,
     toJSON: { virtuals: true },
     toObject: { virtuals: true },
   }
@@ -132,7 +128,7 @@ const tourSchema = new mongoose.Schema(
 
 // Improving read performance with indexes
 tourSchema.index({ price: 1, ratingsAverage: -1 });
-tourSchema.index({ slug: 1 });
+tourSchema.index({ slug: 1 }, { unique: true });
 // In order to do geoSpatial queries
 tourSchema.index({ startLocation: "2dsphere" });
 
@@ -147,67 +143,55 @@ tourSchema.virtual("reviews", {
   foreignField: "tour",
 });
 
-// tourSchema.pre('save', async function (next) {
-//   // async (id) => await User.findById(id) this will only give promises so guidesPromises will be an array of promises
-//   const guidesPromises = this.guides.map(async (id) => await User.findById(id));
-//   this.guides = await Promise.all(guidesPromises);
-//   next();
-// });
-
-// DOCUMENT MIDDLEWARE:
-tourSchema.pre("save", function (next) {
-  this.slug = slugify(this.name, { lower: true });
-  next();
+// Revalidate the pair even when only the regular price was patched.
+tourSchema.pre("validate", function () {
+  if (this.isModified("name") || this.isNew) {
+    this.slug = slugify(this.name || "", { lower: true, strict: true });
+    if (["top-5-cheap", "tour-stats", "admin"].includes(this.slug) ||
+        mongoose.isObjectIdOrHexString(this.slug)) this.invalidate("slug", "Reserved tour slug.");
+  }
+  if (this.priceDiscount != null && this.priceDiscount >= this.price) {
+    this.invalidate("priceDiscount", "Discount must be below the regular price.");
+  }
 });
 
-// tourSchema.pre('save', async function(next) {
-//   const guidesPromises = this.guides.map(async id => await User.findById(id));
-//   this.guides = await Promise.all(guidesPromises);
-//   next();
-// });
-
-// tourSchema.pre('save', function(next) {
-//   console.log('Will save document...');
-//   next();
-// });
-
-// tourSchema.post('save', function(doc, next) {
-//   console.log(doc);
-//   next();
-// });
-
-// QUERY MIDDLEWARE
-tourSchema.pre(/^find/, function (next) {
-  this.find({ secretTour: { $ne: true } });
-
-  this.start = Date.now();
-  next();
+// Creating or renaming safely requires an operator-installed unique index.
+tourSchema.pre("save", async function () {
+  if (!this.isNew && !this.isModified("slug")) return;
+  let indexes;
+  try {
+    indexes = await this.constructor.collection.indexes();
+  } catch (err) {
+    if (err.code !== 26) throw err;
+    indexes = [];
+  }
+  if (!indexes.some(i => i.unique && !i.partialFilterExpression && !i.sparse &&
+      Object.keys(i.key).length === 1 && i.key.slug === 1)) {
+    throw new AppError("Tour slug index migration required.", 503);
+  }
 });
 
-// Here we can't use this because the query has already been executed
-// tourSchema.post(/^find/, function (docs, next) {
-//   console.log(`Find Query took ${Date.now() - this.start} milliseconds!`);
-//   next();
-// });
-
-// Let's also populate the data with guides(user) information.
-tourSchema.pre(/^find/, function (next) {
-  this.populate({
-    path: "guides",
-    select: "name photo role",
-  });
-  next();
+tourSchema.pre(/^find/, function () {
+  const { includeSecret, historical } = this.getOptions();
+  delete this.options.includeSecret;
+  delete this.options.historical;
+  if (!historical) {
+    this.where({ archived: { $ne: true } });
+    if (!includeSecret) this.where({ secretTour: { $ne: true } });
+  }
+  this.populate({ path: "guides", select: "name photo role" });
 });
 
-// AGGREGATION MIDDLEWARE
-// // this refers to the aggregation object
-// tourSchema.pre('aggregate', function (next) {
-//   this.pipeline().unshift({ $match: { secretTour: { $ne: true } } });
+tourSchema.pre("aggregate", function () {
+  const filter = { archived: { $ne: true } };
+  if (!this.options.includeSecret) filter.secretTour = { $ne: true };
+  delete this.options.includeSecret;
+  const first = this.pipeline()[0];
+  if (first?.$geoNear) {
+    first.$geoNear.query = { $and: [first.$geoNear.query || {}, filter] };
+  } else {
+    this.pipeline().unshift({ $match: filter });
+  }
+});
 
-//   // console.log(this.pipeline());
-//   next();
-// });
-
-const Tour = mongoose.model("Tour", tourSchema);
-
-module.exports = Tour;
+module.exports = mongoose.model("Tour", tourSchema);

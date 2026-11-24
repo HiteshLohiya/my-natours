@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { money } = require("../utils/schemaNumbers");
 
 const bookingSchema = new mongoose.Schema({
   stripeCheckoutSessionId: { type: String, immutable: true },
@@ -13,12 +14,12 @@ const bookingSchema = new mongoose.Schema({
     required: [true, "Booking must belong to a User!"],
   },
   price: {
-    type: Number,
-    require: [true, "Booking must have a price."],
+    ...money,
+    required: [true, "Booking must have a price."],
   },
   createdAt: {
     type: Date,
-    default: Date.now(),
+    default: Date.now,
   },
   paid: {
     type: Boolean,

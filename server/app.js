@@ -113,7 +113,7 @@ app.get("/api/v1/health", (req, res) => {
 
 // Handle unhandled routes
 app.all("*", (req, res, next) => {
-  next(new AppError(`Can't find ${req.originalUrl} on this server!`, 404));
+  next(new AppError("Route not found.", 404));
 });
 
 // Global error handling middleware

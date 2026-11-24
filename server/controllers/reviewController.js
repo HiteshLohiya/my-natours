@@ -11,9 +11,9 @@ function validateId(id, name) {
   }
 }
 
-async function requireTour(id, session) {
+async function requireTour(id, session, includeSecret = false) {
   validateId(id, "tour");
-  if (!(await Tour.exists({ _id: id }).session(session))) {
+  if (!(await Tour.exists({ _id: id }, { includeSecret }).session(session))) {
     throw new AppError("Tour not found.", 404);
   }
 }
@@ -39,7 +39,7 @@ function requireReview(review) {
 exports.checkNestedTour = catchAsync(async (req, res, next) => {
   if (req.params.tourId) {
     // Creation checks existence inside its write transaction.
-    if (req.method !== "POST") await requireTour(req.params.tourId, null);
+    if (req.method !== "POST") await requireTour(req.params.tourId, null, req.user.role === "admin");
     if (req.query.tour !== undefined) {
       throw new AppError("The nested route already specifies the tour.", 400);
     }
@@ -47,10 +47,16 @@ exports.checkNestedTour = catchAsync(async (req, res, next) => {
   next();
 });
 
-exports.getAllReviews = factory.getAll(Review);
+exports.getAllReviews = factory.getAll(Review, async req => {
+  if (req.params.tourId) return { tour: req.params.tourId };
+  const hidden = req.user.role === "admin" ? { archived: true } :
+    { $or: [{ secretTour: true }, { archived: true }] };
+  return { tour: { $nin: await Tour.distinct("_id", hidden) } };
+});
 
 exports.getReview = catchAsync(async (req, res) => {
   const review = requireReview(await Review.findOne(reviewFilter(req)));
+  await requireTour(review.tour, null, req.user.role === "admin");
   res.status(200).json({ status: "success", data: { data: review } });
 });
 
@@ -79,18 +85,22 @@ exports.updateReview = catchAsync(async (req, res) => {
   if (!fields.length || fields.some((key) => !["review", "rating"].includes(key))) {
     throw new AppError("Only review text and rating can be updated.", 400);
   }
-  const updated = await mongoose.connection.transaction(async (session) =>
-    requireReview(await Review.findOneAndUpdate(filter, { $set: req.body }, {
+  const updated = await mongoose.connection.transaction(async (session) => {
+    const current = requireReview(await Review.findOne(filter).session(session));
+    await requireTour(current.tour, session, req.user.role === "admin");
+    return requireReview(await Review.findOneAndUpdate(filter, { $set: req.body }, {
       new: true, runValidators: true, session,
-    }))
-  );
+    }));
+  });
   res.status(200).json({ status: "success", data: { data: updated } });
 });
 
 exports.deleteReview = catchAsync(async (req, res) => {
   const filter = mutationFilter(req);
-  await mongoose.connection.transaction(async (session) =>
-    requireReview(await Review.findOneAndDelete(filter, { session }))
-  );
+  await mongoose.connection.transaction(async (session) => {
+    const current = requireReview(await Review.findOne(filter).session(session));
+    await requireTour(current.tour, session, req.user.role === "admin");
+    requireReview(await Review.findOneAndDelete(filter, { session }));
+  });
   res.status(204).end();
 });
