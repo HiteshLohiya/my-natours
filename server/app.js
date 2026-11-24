@@ -20,13 +20,16 @@ const gloabalErrorHandler = require("./controllers/errorController.js");
 
 const app = express();
 
-app.set("trust proxy", 1);
+const { clientOrigin, protectMutation } = require("./middleware/browserSecurity");
+// Express defaults to trusting only the socket peer. Configure trusted proxy
+// IPs/subnets explicitly when deploying behind a reverse proxy.
+if (process.env.TRUSTED_PROXIES) app.set("trust proxy", process.env.TRUSTED_PROXIES);
 
 // 1) Global Middlewares
 
 // Enable CORS with credentials for React frontend
 const corsOptions = {
-  origin: process.env.CLIENT_URL || "http://localhost:5173",
+  origin: clientOrigin,
   credentials: true,
 };
 app.use(cors(corsOptions));
@@ -63,6 +66,7 @@ app.post(
 );
 
 // Body parser, reading data from body into req.body (max 10kb)
+app.use("/api", protectMutation);
 app.use(express.json({ limit: "10kb" }));
 app.use(express.urlencoded({ extended: true, limit: "10kb" }));
 app.use(cookieParser());

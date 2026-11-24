@@ -29,7 +29,10 @@ const Signup = () => {
       await signup({ name, email, password, passwordConfirm });
       navigate('/');
     } catch (err) {
-      console.error('Signup error:', err);
+      if (!err.response) {
+        setError('Could not reach the server. Please try again.');
+        return;
+      }
       setError(
         err.response?.data?.message || 'Failed to create account. Please check your details.'
       );

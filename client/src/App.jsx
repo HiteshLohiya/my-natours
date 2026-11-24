@@ -11,7 +11,7 @@ import MyBookings from './pages/MyBookings';
 
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, unavailable, restore } = useAuth();
 
   if (loading) {
     return (
@@ -20,6 +20,10 @@ const ProtectedRoute = ({ children }) => {
       </div>
     );
   }
+
+  if (unavailable) return <div role="alert" className="p-8 text-center">
+    Could not verify your session. <button onClick={restore} className="underline">Try again</button>
+  </div>;
 
   if (!user) {
     return <Navigate to="/login" replace />;

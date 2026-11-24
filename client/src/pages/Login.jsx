@@ -25,7 +25,10 @@ const Login = () => {
       await login(email, password);
       navigate(redirect);
     } catch (err) {
-      console.error('Login error:', err);
+      if (!err.response) {
+        setError('Could not reach the server. Please try again.');
+        return;
+      }
       setError(
         err.response?.data?.message || 'Invalid email or password. Please try again.'
       );

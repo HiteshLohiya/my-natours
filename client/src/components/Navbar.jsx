@@ -1,15 +1,17 @@
-import React from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Compass, User, LogOut, BookmarkCheck } from 'lucide-react';
+import { Compass, LogOut, BookmarkCheck } from 'lucide-react';
 
 const Navbar = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  const [logoutError, setLogoutError] = useState(false);
   const handleLogout = async () => {
-    await logout();
-    navigate('/');
+    setLogoutError(false);
+    try { await logout(); navigate('/'); }
+    catch { setLogoutError(true); }
   };
 
   return (
@@ -88,6 +90,7 @@ const Navbar = () => {
           )}
         </div>
       </div>
+      {logoutError && user && <p role="alert" className="text-center text-red-700">Logout could not be confirmed. Please try again.</p>}
     </header>
   );
 };

@@ -43,14 +43,21 @@ const userSchema = new mongoose.Schema({
     },
   },
   passwordChangedAt: Date,
-  passwordResetToken: String,
-  passwordResetExpires: Date,
+  passwordResetToken: { type: String, select: false },
+  passwordResetExpires: { type: Date, select: false },
   active: {
     type: Boolean,
     default: true,
     select: false, // (We don't want to show this to the client)
   },
 });
+
+// Public user representations are safe even when callers populate a full user.
+userSchema.set("toJSON", { transform: (doc, { _id, name, photo, role }) =>
+  ({ _id, name, photo, role }) });
+userSchema.methods.profile = function () {
+  return { ...this.toJSON(), email: this.email };
+};
 
 // DOCUMENT MIDDLEWARE
 userSchema.pre("save", async function (next) {

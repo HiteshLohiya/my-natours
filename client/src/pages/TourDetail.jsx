@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import api from '../services/api';
+import api, { requestMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
   Calendar,
@@ -16,7 +16,7 @@ import {
 
 const TourDetail = () => {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, loading: checkingSession, unavailable, restore } = useAuth();
   const [tour, setTour] = useState(null);
   const [loading, setLoading] = useState(true);
   const [bookingLoading, setBookingLoading] = useState(false);
@@ -41,6 +41,10 @@ const TourDetail = () => {
   }, [id]);
 
   const handleBooking = async () => {
+    if (unavailable) {
+      await restore();
+      return;
+    }
     if (!user) {
       window.location.href = `/login?redirect=/tour/${id}`;
       return;
@@ -48,13 +52,14 @@ const TourDetail = () => {
 
     try {
       setBookingLoading(true);
-      const res = await api.get(`/bookings/checkout-session/${tour._id}`);
+      const res = await api.post(`/bookings/checkout-session/${tour._id}`);
       if (res.data?.session?.url) {
         window.location.href = res.data.session.url;
+      } else {
+        alert("Checkout did not return a payment link. Please try again.");
       }
     } catch (err) {
-      console.error('Booking failed:', err);
-      alert('Could not initialize checkout. Please check Stripe configuration.');
+      alert(requestMessage(err, 'Checkout is unavailable. Please try again.'));
     } finally {
       setBookingLoading(false);
     }
@@ -318,7 +323,7 @@ const TourDetail = () => {
 
             <button
               onClick={handleBooking}
-              disabled={bookingLoading}
+              disabled={bookingLoading || checkingSession}
               className="w-full sm:w-auto px-8 py-3.5 bg-white text-emerald-950 font-bold rounded-xl shadow-lg hover:bg-emerald-50 transition-all flex items-center justify-center gap-2 hover:scale-105 active:scale-95 disabled:opacity-50"
             >
               {bookingLoading ? (
@@ -329,7 +334,7 @@ const TourDetail = () => {
               ) : (
                 <>
                   <CreditCard className="w-5 h-5 text-emerald-600" />
-                  <span>{user ? 'Book Tour Now' : 'Log In to Book'}</span>
+                  <span>{unavailable ? 'Retry session check' : user ? 'Book Tour Now' : 'Log In to Book'}</span>
                 </>
               )}
             </button>
