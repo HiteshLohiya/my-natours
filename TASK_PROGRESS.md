@@ -46,3 +46,34 @@ Counts are affected package entries. Root has 2 critical. Server has 4 high and 
 Moderate backend entries are minimatch, nodemon (inherited), and qs. Additional dependency changes require approval.
 
 Outstanding integration checks remain production HTTPS session behavior behind the intended proxy, real SMTP delivery, MongoDB transaction rollback/concurrency on a disposable replica set, and Stripe test-mode replay after a separately approved booking index rehearsal. No Atlas writes, index changes, seed import, payment, SMTP delivery or remote push were performed. Stop after Bundle 3 pending new authorization.
+
+## NAT-B3.1 — Final dependency remediation (complete)
+
+Local Bundle 3 checkpoint d8bfcd8 contains the 25 reviewed source, test, documentation and package files. Baseline npm audits reproduced 2 critical root entries, 4 high and 3 moderate server entries and 2 high client entries. Verified exact versions, advisory ranges and engines using npm registry metadata and the upstream Sharp changelog. Node 20.20.2, npm 10.8.2. Resolved the public Express parser first. Compared nodemon's actual CommonJS minimatch call and seven regular watch patterns on 10.2.6 and 11.0.9 before applying a nodemon-only override. Concurrently 9.2.5 pins the patched shell-quote directly. Read-only preflight confirmed all existing auto-managed Atlas collections and indexes were already present, and Booking has automatic indexing disabled. The final diff covers only the three manifests and lockfiles, the runtime note in README.md, and this checkpoint.
+
+### Installed versions and decisions
+
+| Scope | Before | After |
+| --- | --- | --- |
+| Express body parsing | body-parser 1.20.8, qs 6.16.0 | 1.20.9, 6.16.2 within Express 4.22.3 ranges |
+| Backend models | mongoose 8.24.4 | 8.24.7, with required mquery 5.0.1 |
+| Image decoding | sharp 0.33.5 | 0.35.5 with native libvips 8.18.7 on this Mac |
+| Root launcher | concurrently 9.2.4, shell-quote 1.9.0 | 9.2.5, 1.12.0 |
+| Browser development server | vite 8.3.2 | 8.3.3 |
+| Axios redirects in server and client | follow-redirects 1.16.0 | 1.16.3 in both |
+| Server watcher | nodemon 3.1.14, minimatch 10.2.6 | nodemon 3.1.14 with a scoped minimatch 11.0.9 override |
+
+Sharp raises the server Node floor to 20.9 on 20.x. The watcher dependency supports 20.x and 22+. The documented full-stack floor is 20.19 on 20.x or 22.12+. The existing CommonJS image pipeline uses supported constructor, metadata, resize and JPEG APIs. [Sharp breaking changes](https://sharp.pixelplumbing.com/changelog/v0.35.0/). Remove the scoped override once an upstream nodemon release declares a patched minimatch range and the watch test passes without it.
+
+### Final verification on 2026-11-24
+
+- Root, server and client npm audits all exited 0 with zero findings at every severity. All three lockfiles also passed clean npm ci installs in fresh temporary directories with lifecycle scripts disabled.
+- All Bundle 1–3 tests passed on the final installed tree (25 TAP passes including two parent groups, zero failures or skips). Review authorization, rating hooks, and booking replay/write-failure tests used isolated database doubles. Stripe signatures and email composition ran offline.
+- Actual Express routes accepted plain and gzip JSON. The Stripe webhook returned 200 for a signed, whitespace-preserving raw body and 400 for the same JSON reserialized under that signature. This used a synthetic event and the real SDK signature implementation.
+- Valid uploads used real Multer and Sharp for a 500×500 avatar and 2000×1333 cover/gallery JPEGs. Invalid content, truncated image data, excess size and excess file count were rejected. The tests intercepted filesystem writes.
+- Real root npm run dev scripts launched concurrently, nodemon and Vite in a disposable copy with a stubbed database connection and separate loopback ports. Vite served the SPA entry and proxied Express health. Creating a watched JavaScript fixture restarted the API, and proxied health recovered.
+- Separate live read-only requests through the actual frontend proxy returned nine distinct tours, nine matching details and 27 matching departures in 2027. No Atlas record or index changes, seed import, payment or real email.
+- All 31 server JavaScript files passed syntax checks. Client lint exited 0 with three prior warnings (AuthContext, Footer, Home). Production build passed on Vite 8.3.3. Final git diff --check passed. Bundle 3.1 edits are uncommitted and no remote push occurred.
+- Clean server installation still emits pre-existing deprecation warnings for crypto, xss-clean, formidable, querystring, superagent and sib-api-v3-sdk. None appeared in the final npm advisory counts.
+
+Outstanding integration work remains production HTTPS sessions/proxying, authorized SMTP delivery, disposable replica-set transaction rollback/concurrency, and Stripe test-mode replay after the booking-index rehearsal. Stop after Bundle 3.1 pending further approval.

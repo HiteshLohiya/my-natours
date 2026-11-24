@@ -50,7 +50,7 @@ natours-mern/
 ## 🚀 Getting Started
 
 ### 1. Prerequisites
-- **Node.js** 20.19+ on the 20.x line, or 22.12+ (the backend requires Node 20+, and Vite sets the higher full-stack minimum)
+- **Node.js** 20.19+ on the 20.x line, or 22.12+ (the backend supports Node 20.9+ on 20.x or Node 22+, and Vite sets the higher full-stack minimum)
 - **MongoDB** (Atlas connection URI or local MongoDB)
 
 ### 2. Configure Environment Variables
