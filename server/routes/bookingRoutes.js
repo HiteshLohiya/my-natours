@@ -6,6 +6,7 @@ const router = express.Router();
 
 router.use(authController.protect);
 router.post("/checkout-session/:tourId", bookingController.getCheckoutSession);
+router.get("/purchases", bookingController.getPurchases);
 router.get("/my-tours", bookingController.getMyTours);
 
 router.use(authController.restrictTo("admin", "lead-guide"));

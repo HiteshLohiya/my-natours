@@ -179,7 +179,7 @@ tourSchema.pre(/^find/, function () {
     this.where({ archived: { $ne: true } });
     if (!includeSecret) this.where({ secretTour: { $ne: true } });
   }
-  this.populate({ path: "guides", select: "name photo role" });
+
 });
 
 tourSchema.pre("aggregate", function () {

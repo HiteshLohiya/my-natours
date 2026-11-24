@@ -10,6 +10,7 @@ export function AuthProvider({ children }) {
     session.restore();
   }, []);
   return <AuthContext.Provider value={{ ...state, login: session.login, signup: session.signup,
+    updateProfile: session.updateProfile, changePassword: session.changePassword, resetPassword: session.resetPassword,
     logout: session.logout, restore: session.restore }}>{children}</AuthContext.Provider>;
 }
 

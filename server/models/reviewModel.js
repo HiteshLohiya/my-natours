@@ -40,16 +40,6 @@ const reviewSchema = new mongoose.Schema(
 // Setting the tour and user as compound index so that they both are unique together.
 reviewSchema.index({ tour: 1, user: 1 }, { unique: true });
 
-// Populating the tour reference and user reference in the reviews Model
-reviewSchema.pre(/^find/, function (next) {
-  this.populate({
-    path: "user",
-    // We will display name and photo of the user assosciated with the review
-    select: "name photo",
-  });
-  next();
-});
-
 // Use the mutation's session so both the review and its summary commit together.
 reviewSchema.statics.calAverageRatings = async function (tourId, session) {
   const [stats] = await this.aggregate([

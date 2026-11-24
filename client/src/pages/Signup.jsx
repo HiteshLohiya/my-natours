@@ -1,3 +1,4 @@
+import useAction from '../hooks/useAction';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -8,56 +9,37 @@ const Signup = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const action = useAction();
+  const { error, busy: loading } = action;
 
   const { signup } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError(null);
-
-    if (password !== passwordConfirm) {
-      setError('Passwords do not match.');
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      await signup({ name, email, password, passwordConfirm });
-      navigate('/');
-    } catch (err) {
-      if (!err.response) {
-        setError('Could not reach the server. Please try again.');
-        return;
-      }
-      setError(
-        err.response?.data?.message || 'Failed to create account. Please check your details.'
-      );
-    } finally {
-      setLoading(false);
-    }
+    action.run(signal => {
+      if (password !== passwordConfirm) throw new Error('Passwords do not match.');
+      return signup({ name, email, password, passwordConfirm }, signal);
+    }, '', () => navigate('/'));
   };
 
   return (
     <div className="flex-1 flex items-center justify-center py-16 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full bg-white p-8 sm:p-10 rounded-3xl shadow-xl border border-slate-200">
         <div className="text-center mb-8">
-          <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">Create Account</h2>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Create Account</h1>
           <p className="text-sm text-slate-500 mt-2">Start booking incredible outdoor tours</p>
         </div>
 
         {error && (
-          <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">
+          <div role="alert" className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+            <label htmlFor="Signup-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
               Full Name
             </label>
             <div className="relative">
@@ -65,7 +47,7 @@ const Signup = () => {
               <input
                 type="text"
                 required
-                value={name}
+                id="Signup-name" autoComplete="name" value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="John Doe"
                 className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
@@ -74,7 +56,7 @@ const Signup = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+            <label htmlFor="Signup-email" className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
               Email Address
             </label>
             <div className="relative">
@@ -82,7 +64,7 @@ const Signup = () => {
               <input
                 type="email"
                 required
-                value={email}
+                id="Signup-email" autoComplete="email" value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
                 className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
@@ -91,7 +73,7 @@ const Signup = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+            <label htmlFor="Signup-password" className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
               Password
             </label>
             <div className="relative">
@@ -100,7 +82,7 @@ const Signup = () => {
                 type="password"
                 required
                 minLength={8}
-                value={password}
+                id="Signup-password" autoComplete="new-password" value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
                 className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
@@ -109,7 +91,7 @@ const Signup = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+            <label htmlFor="Signup-passwordConfirm" className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
               Confirm Password
             </label>
             <div className="relative">
@@ -118,7 +100,7 @@ const Signup = () => {
                 type="password"
                 required
                 minLength={8}
-                value={passwordConfirm}
+                id="Signup-passwordConfirm" autoComplete="new-password" value={passwordConfirm}
                 onChange={(e) => setPasswordConfirm(e.target.value)}
                 placeholder="Confirm password"
                 className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
@@ -129,7 +111,7 @@ const Signup = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold shadow-md shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 hover:shadow-lg disabled:opacity-50"
+            className="w-full mt-2 py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-semibold shadow-md shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 hover:shadow-lg disabled:opacity-50"
           >
             {loading ? (
               <>

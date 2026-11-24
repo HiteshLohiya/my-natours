@@ -1,21 +1,31 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Compass, LogOut, BookmarkCheck } from 'lucide-react';
+import { Compass, LogOut, BookmarkCheck, Menu } from 'lucide-react';
 
 const Navbar = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [openAt, setOpenAt] = useState(null);
+  const open = openAt === pathname;
+  const toggle = useRef(null);
+  function closeOnEscape(event) {
+    if (event.key === 'Escape' && open) {
+      setOpenAt(null);
+      toggle.current?.focus();
+    }
+  }
 
   const [logoutError, setLogoutError] = useState(false);
   const handleLogout = async () => {
     setLogoutError(false);
-    try { await logout(); navigate('/'); }
+    try { await logout(); setOpenAt(null); navigate('/'); }
     catch { setLogoutError(true); }
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200">
+    <header onKeyDown={closeOnEscape} className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         {/* Brand / Logo */}
         <Link to="/" className="flex items-center gap-2 group">
@@ -33,7 +43,10 @@ const Navbar = () => {
         </Link>
 
         {/* Navigation Actions */}
-        <div className="flex items-center gap-4">
+        <button type="button" ref={toggle} aria-label="Navigation menu" aria-controls="primary-nav" aria-expanded={open}
+          className="btn-secondary md:hidden" onClick={() => setOpenAt(open ? null : pathname)}><Menu aria-hidden="true" /></button>
+        <nav id="primary-nav" aria-label="Main navigation" onClick={event => { if (event.target.closest('a')) setOpenAt(null); }}
+          className={`${open ? 'flex' : 'hidden'} absolute top-full left-0 right-0 flex-col items-start gap-4 bg-white p-4 shadow-md md:static md:flex md:flex-row md:items-center md:bg-transparent md:p-0 md:shadow-none`}>
           <Link
             to="/"
             className="text-sm font-medium text-slate-600 hover:text-emerald-600 transition-colors"
@@ -42,7 +55,7 @@ const Navbar = () => {
           </Link>
 
           {user ? (
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Link
                 to="/my-bookings"
                 className="flex items-center gap-1.5 text-sm font-medium text-slate-700 hover:text-emerald-600 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
@@ -51,21 +64,19 @@ const Navbar = () => {
                 <span>My Bookings</span>
               </Link>
               <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-                <img
+                <Link to="/me" aria-label="My account" className="flex items-center gap-2"><img
                   src={
-                    user.photo && !user.photo.startsWith('default')
-                      ? `/img/users/${user.photo}`
-                      : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80'
+                    `/img/users/${user.photo || 'default.jpg'}`
                   }
-                  alt={user.name}
+                  alt=""
                   className="w-9 h-9 rounded-full object-cover ring-2 ring-emerald-500/20"
                 />
-                <span className="text-sm font-semibold text-slate-800 hidden sm:inline">
+                <span className="text-sm font-semibold text-slate-800 max-w-32 truncate">
                   {user.name?.split(' ')[0]}
-                </span>
+                </span></Link>
                 <button
                   onClick={handleLogout}
-                  title="Log out"
+                  aria-label="Log out" title="Log out"
                   className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                 >
                   <LogOut className="w-4 h-4" />
@@ -88,7 +99,7 @@ const Navbar = () => {
               </Link>
             </div>
           )}
-        </div>
+        </nav>
       </div>
       {logoutError && user && <p role="alert" className="text-center text-red-700">Logout could not be confirmed. Please try again.</p>}
     </header>

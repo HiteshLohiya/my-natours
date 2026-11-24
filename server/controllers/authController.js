@@ -26,6 +26,18 @@ const createSendToken = (user, statusCode, res) => {
   res.status(statusCode).json({ status: "success", data: { user: user.profile() } });
 };
 
+// Best-effort delivery. Bound concurrent SMTP work within this process.
+let welcomeInFlight = 0;
+async function sendWelcome(user, url) {
+  if (welcomeInFlight >= 4) {
+    console.warn("Welcome email skipped: delivery is busy.");
+    return;
+  }
+  welcomeInFlight++;
+  try { await new Email(user, url).sendWelcome(); }
+  finally { welcomeInFlight--; }
+}
+
 exports.signup = catchAsync(async (req, res, next) => {
   const newUser = await User.create({
     name: req.body.name,
@@ -34,17 +46,10 @@ exports.signup = catchAsync(async (req, res, next) => {
     passwordConfirm: req.body.passwordConfirm,
   });
 
-  // Sending a welcome email, when user signs up
-  // This url is basically the url where user can upload user photo, basically /me(See welcome template in views in emails folder)
-  const url = `${process.env.CLIENT_URL || "http://localhost:5173"}/me`;
-  try {
-    await new Email(newUser, url).sendWelcome();
-  } catch (err) {
-    console.error("Welcome email delivery skipped (credentials not configured):", err.message);
-  }
-
-  // Sending a jwt token in cookies to log in the user
   createSendToken(newUser, 201, res);
+  const url = `${process.env.CLIENT_URL || "http://localhost:5173"}/me`;
+  sendWelcome(newUser, url).catch(() => console.error("Welcome email delivery failed."));
+
 });
 
 exports.login = catchAsync(async (req, res, next) => {

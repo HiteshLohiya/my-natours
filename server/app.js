@@ -47,7 +47,7 @@ app.use(
 
 // Development logging
 if (process.env.NODE_ENV === "development") {
-  app.use(morgan("dev"));
+  app.use(morgan("dev", { skip: req => req.path.startsWith("/api/v1/users/resetPassword/") }));
 }
 
 // Rate limiting: 500 requests per hour in development, adjustable for production

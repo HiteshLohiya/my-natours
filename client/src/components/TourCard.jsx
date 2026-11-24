@@ -25,8 +25,7 @@ const TourCard = ({ tour }) => {
           alt={tour.name}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           onError={(e) => {
-            e.target.src =
-              'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80';
+            if (!e.target.src.endsWith('/tour-1-cover.jpg')) e.target.src = '/img/tours/tour-1-cover.jpg';
           }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
@@ -88,11 +87,11 @@ const TourCard = ({ tour }) => {
             <div className="flex items-center gap-1 text-xs text-slate-600 mt-0.5">
               <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
               <span className="font-semibold text-slate-800">{tour.ratingsAverage}</span>
-              <span className="text-slate-400">({tour.ratingsQuantity})</span>
+              <span className="text-slate-600">({tour.ratingsQuantity})</span>
             </div>
           </div>
 
-          <Link
+          <Link aria-label={'Details for ' + tour.name}
             to={`/tour/${tour.slug || tour._id}`}
             className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-emerald-600 rounded-xl transition-colors shadow-sm"
           >

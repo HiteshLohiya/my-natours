@@ -1,3 +1,4 @@
+const pageParams = require("../utils/pageParams");
 const mongoose = require("mongoose");
 const stripe = require("../utils/stripeClient");
 const AppError = require("../utils/appError");
@@ -118,8 +119,9 @@ exports.createBooking = catchAsync(async (req, res) => {
   await booking.save();
   res.status(201).json({ status: "success", data: { data: booking } });
 });
-exports.getBooking = factory.getOne(Booking);
-exports.getAllBookings = factory.getAll(Booking);
+const bookingDetails = [{ path: "user", select: "name photo role" }, { path: "tour", select: "name" }];
+exports.getBooking = factory.getOne(Booking, bookingDetails);
+exports.getAllBookings = factory.getAll(Booking, null, bookingDetails);
 exports.updateBooking = factory.updateOne(Booking, ["price", "paid"], { stripeCheckoutSessionId: { $exists: false } });
 exports.deleteBooking = catchAsync(async (req) => {
   if (!(await Booking.exists({ _id: req.params.id }))) throw new AppError("Booking not found.", 404);
@@ -128,8 +130,7 @@ exports.deleteBooking = catchAsync(async (req) => {
 
 
 exports.getMyTours = catchAsync(async (req, res, next) => {
-  const bookings = await Booking.find({ user: req.user.id });
-  const tourIDs = bookings.map((el) => el.tour);
+  const tourIDs = await Booking.distinct("tour", { user: req.user.id });
   const tours = await Tour.find({ _id: { $in: tourIDs } });
 
   res.status(200).json({
@@ -138,5 +139,16 @@ exports.getMyTours = catchAsync(async (req, res, next) => {
     data: {
       data: tours,
     },
+  });
+});
+
+exports.getPurchases = catchAsync(async (req, res) => {
+  const { page } = pageParams(req);
+  const size = 10;
+  const rows = await Booking.find({ user: req.user.id }).select("price paid createdAt tour")
+    .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * size).limit(size + 1)
+    .populate({ path: "tour", select: "name slug imageCover" }).lean();
+  res.set("Cache-Control", "no-store").json({
+    status: "success", data: { purchases: rows.slice(0, size), hasNext: rows.length > size },
   });
 });

@@ -1,6 +1,8 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import Account from './pages/Account';
+import PasswordRecovery from './pages/PasswordRecovery';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -13,10 +15,11 @@ import MyBookings from './pages/MyBookings';
 const ProtectedRoute = ({ children }) => {
   const { user, loading, unavailable, restore } = useAuth();
 
+  const location = useLocation();
   if (loading) {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[50vh]">
-        <div className="w-8 h-8 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+        <span role="status" className="sr-only">Checking session…</span><div className="w-8 h-8 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -26,22 +29,30 @@ const ProtectedRoute = ({ children }) => {
   </div>;
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={'/login?redirect=' + encodeURIComponent(location.pathname)} replace />;
   }
 
   return children;
 };
 
-function App() {
-  return (
-    <Router>
-      <AuthProvider>
-        <div className="flex flex-col min-h-screen">
-          <Navbar />
+function PageContent() {
+  const { pathname } = useLocation();
+  const main = useRef(null);
+  const previous = useRef(pathname);
+  useEffect(() => {
+    if (previous.current !== pathname) {
+      main.current.focus();
+      previous.current = pathname;
+    }
+  }, [pathname]);
+  return <main id="content" ref={main} tabIndex={-1} className="flex-1">
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/tour/:id" element={<TourDetail />} />
+            <Route path="/tour/:id" element={<TourDetail key={pathname} />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/me" element={<ProtectedRoute><Account /></ProtectedRoute>} />
+            <Route path="/forgot-password" element={<PasswordRecovery key={pathname} />} />
+            <Route path="/reset-password/:token" element={<PasswordRecovery key={pathname} />} />
             <Route path="/signup" element={<Signup />} />
             <Route
               path="/my-bookings"
@@ -67,11 +78,12 @@ function App() {
               }
             />
           </Routes>
-          <Footer />
-        </div>
-      </AuthProvider>
-    </Router>
-  );
+  </main>;
 }
 
-export default App;
+export default function App() {
+  return <Router><AuthProvider><div className="flex min-h-screen flex-col">
+    <a href="#content" className="sr-only focus:not-sr-only focus:p-2">Skip to content</a>
+    <Navbar /><PageContent /><Footer />
+  </div></AuthProvider></Router>;
+}

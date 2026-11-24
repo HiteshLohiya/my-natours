@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import api, { requestMessage } from '../services/api';
+import React, { useState } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import api from '../services/api';
+import useResource from '../hooks/useResource';
+import useAction from '../hooks/useAction';
+import Reviews from '../components/Reviews';
 import { useAuth } from '../context/AuthContext';
 import {
   Calendar,
@@ -17,58 +20,25 @@ import {
 const TourDetail = () => {
   const { id } = useParams();
   const { user, loading: checkingSession, unavailable, restore } = useAuth();
-  const [tour, setTour] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [bookingLoading, setBookingLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const navigate = useNavigate();
+  const [page, setPage] = useState(1);
+  const { data, loading, error, retry } = useResource('/tours/' + encodeURIComponent(id) + '?page=' + page);
+  const tour = data?.data;
+  const checkout = useAction();
+  function handleBooking() {
+    if (unavailable) return restore();
+    if (!user) return navigate('/login?redirect=' + encodeURIComponent('/tour/' + id));
+    checkout.run(async signal => {
+      const res = await api.post('/bookings/checkout-session/' + tour._id, {}, { signal });
+      if (!res.data.session?.url) throw new Error('Checkout is unavailable. Please try again.');
+      return res.data.session.url;
+    }, '', url => window.location.assign(url));
+  }
 
-  useEffect(() => {
-    const fetchTour = async () => {
-      try {
-        setLoading(true);
-        const res = await api.get(`/tours/${id}`);
-        const data = res.data?.data?.data || res.data?.data?.tour;
-        setTour(data);
-      } catch (err) {
-        console.error('Error fetching tour:', err);
-        setError('Tour not found or could not be loaded.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchTour();
-  }, [id]);
-
-  const handleBooking = async () => {
-    if (unavailable) {
-      await restore();
-      return;
-    }
-    if (!user) {
-      window.location.href = `/login?redirect=/tour/${id}`;
-      return;
-    }
-
-    try {
-      setBookingLoading(true);
-      const res = await api.post(`/bookings/checkout-session/${tour._id}`);
-      if (res.data?.session?.url) {
-        window.location.href = res.data.session.url;
-      } else {
-        alert("Checkout did not return a payment link. Please try again.");
-      }
-    } catch (err) {
-      alert(requestMessage(err, 'Checkout is unavailable. Please try again.'));
-    } finally {
-      setBookingLoading(false);
-    }
-  };
-
-  if (loading) {
+  if (loading && !tour) {
     return (
       <div className="flex-1 flex items-center justify-center py-32">
-        <Loader2 className="w-10 h-10 text-emerald-600 animate-spin" />
+        <span role="status" className="sr-only">Loading tour…</span><Loader2 className="w-10 h-10 text-emerald-600 animate-spin" />
       </div>
     );
   }
@@ -76,8 +46,9 @@ const TourDetail = () => {
   if (error || !tour) {
     return (
       <div className="flex-1 max-w-lg mx-auto py-24 px-4 text-center">
-        <h2 className="text-2xl font-bold text-slate-800 mb-2">Tour Not Found</h2>
-        <p className="text-slate-600 mb-6">{error || 'The requested tour does not exist.'}</p>
+        <h2 className="text-2xl font-bold text-slate-800 mb-2">Tour unavailable</h2>
+        <p role="alert" className="text-slate-600 mb-6">{error || 'The requested tour does not exist.'}</p>
+        <button className="btn-secondary mr-3" onClick={retry}>Retry</button>
         <Link
           to="/"
           className="px-6 py-2.5 bg-emerald-600 text-white rounded-xl font-medium hover:bg-emerald-700"
@@ -104,8 +75,7 @@ const TourDetail = () => {
           alt={tour.name}
           className="absolute inset-0 w-full h-full object-cover opacity-40 scale-105"
           onError={(e) => {
-            e.target.src =
-              'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1600&q=80';
+            if (!e.target.src.endsWith('/tour-1-cover.jpg')) e.target.src = '/img/tours/tour-1-cover.jpg';
           }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
@@ -131,7 +101,7 @@ const TourDetail = () => {
       </section>
 
       {/* Main Tour Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-12 relative z-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-12 relative z-10">
         <div className="bg-white rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden">
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left Column: Quick Facts & Guides */}
@@ -180,13 +150,13 @@ const TourDetail = () => {
                           src={
                             guide.photo
                               ? `/img/users/${guide.photo}`
-                              : 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80'
+                              : '/img/users/default.jpg'
                           }
-                          alt={guide.name}
+                          alt=""
                           className="w-10 h-10 rounded-full object-cover ring-2 ring-emerald-500/20"
                         />
                         <div>
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                          <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
                             {guide.role === 'lead-guide' ? 'Lead Guide' : 'Tour Guide'}
                           </span>
                           <span className="text-sm font-semibold text-slate-800">{guide.name}</span>
@@ -259,50 +229,7 @@ const TourDetail = () => {
           </section>
         )}
 
-        {/* Reviews Section */}
-        {tour.reviews && tour.reviews.length > 0 && (
-          <section className="mt-16">
-            <h3 className="text-xl font-bold text-slate-900 mb-6">Customer Reviews</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {tour.reviews.map((rev) => (
-                <div
-                  key={rev._id || rev.id}
-                  className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between"
-                >
-                  <p className="text-sm text-slate-600 italic mb-4">"{rev.review}"</p>
-                  <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <img
-                        src={
-                          rev.user?.photo
-                            ? `/img/users/${rev.user.photo}`
-                            : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80'
-                        }
-                        alt={rev.user?.name || 'User'}
-                        className="w-8 h-8 rounded-full object-cover"
-                      />
-                      <span className="text-xs font-semibold text-slate-800">
-                        {rev.user?.name || 'Verified Explorer'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-0.5">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <Star
-                          key={star}
-                          className={`w-3.5 h-3.5 ${
-                            star <= rev.rating
-                              ? 'text-amber-400 fill-amber-400'
-                              : 'text-slate-200 fill-slate-200'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        <Reviews key={user?._id || 'guest'} tour={tour} page={page} hasNext={data.hasNext} setPage={setPage} refresh={retry} />
 
         {/* Booking Card CTA */}
         <section className="mt-16 bg-gradient-to-r from-emerald-800 to-teal-900 rounded-3xl p-8 sm:p-12 text-white shadow-2xl flex flex-col md:flex-row items-center justify-between gap-8">
@@ -311,7 +238,7 @@ const TourDetail = () => {
               Ready for your next journey?
             </h3>
             <p className="text-emerald-100 text-sm sm:text-base max-w-xl font-light">
-              {tour.duration} days. 1 unforgettable experience. Reserve your place now with instant Stripe confirmation.
+              {tour.duration} days. 1 unforgettable experience. Checkout covers one explorer.
             </p>
           </div>
 
@@ -323,10 +250,10 @@ const TourDetail = () => {
 
             <button
               onClick={handleBooking}
-              disabled={bookingLoading || checkingSession}
+              disabled={checkout.busy || checkingSession}
               className="w-full sm:w-auto px-8 py-3.5 bg-white text-emerald-950 font-bold rounded-xl shadow-lg hover:bg-emerald-50 transition-all flex items-center justify-center gap-2 hover:scale-105 active:scale-95 disabled:opacity-50"
             >
-              {bookingLoading ? (
+              {checkout.busy ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
                   <span>Processing...</span>
@@ -340,7 +267,8 @@ const TourDetail = () => {
             </button>
           </div>
         </section>
-      </main>
+        {checkout.error && <p role="alert" className="text-rose-800 mt-4">{checkout.error}</p>}
+      </div>
     </div>
   );
 };

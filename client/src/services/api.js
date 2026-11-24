@@ -9,7 +9,7 @@ const api = axios.create({
 
 export function requestMessage(error, fallback) {
   if (!error.response) return 'The server could not be reached. Please try again.';
-  if (error.response.status === 401) return 'Your session has expired. Please log in again.';
+  if (error.response.status === 401 && !['/users/login', '/users/updateMyPassword'].includes(error.config?.url)) return 'Your session has expired. Please log in again.';
   return error.response.data?.message || fallback;
 }
 

@@ -5,3 +5,13 @@
     @apply bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col font-sans;
   }
 }
+
+@layer components {
+  .btn-primary { @apply rounded-xl bg-emerald-700 text-white font-semibold px-4 py-2 hover:bg-emerald-800 disabled:opacity-60; }
+  .btn-secondary { @apply rounded-xl border border-slate-300 text-slate-800 font-medium px-3 py-2 hover:bg-slate-100 disabled:opacity-50; }
+  .form-card { @apply bg-white rounded-2xl border border-slate-200 p-5 sm:p-8 space-y-5; }
+}
+:focus-visible { outline: 3px solid #047857; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

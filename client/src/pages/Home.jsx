@@ -1,54 +1,23 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import api from '../services/api';
+import React, { useEffect, useState } from 'react';
+import useResource from '../hooks/useResource';
+import { Pagination } from '../components/FormControls';
 import TourCard from '../components/TourCard';
-import { Search, SlidersHorizontal, Loader2, Sparkles } from 'lucide-react';
+import { Search, SlidersHorizontal, Sparkles } from 'lucide-react';
 
 const Home = () => {
-  const [tours, setTours] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  // Search & Filter state
   const [searchTerm, setSearchTerm] = useState('');
+  const [search, setSearch] = useState('');
   const [difficulty, setDifficulty] = useState('all');
   const [sortBy, setSortBy] = useState('default');
-
+  const [page, setPage] = useState(1);
   useEffect(() => {
-    const fetchTours = async () => {
-      try {
-        setLoading(true);
-        const res = await api.get('/tours');
-        const data = res.data?.data?.data || res.data?.data?.tours || [];
-        setTours(data);
-      } catch (err) {
-        console.error('Failed to fetch tours:', err);
-        setError('Could not load tours. Please ensure the backend server is running.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchTours();
-  }, []);
-
-  // Filtered & Sorted Tours
-  const filteredTours = useMemo(() => {
-    return tours
-      .filter((tour) => {
-        const matchesSearch =
-          tour.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          tour.startLocation?.description?.toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesDifficulty = difficulty === 'all' || tour.difficulty === difficulty;
-        return matchesSearch && matchesDifficulty;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'price-asc') return a.price - b.price;
-        if (sortBy === 'price-desc') return b.price - a.price;
-        if (sortBy === 'rating-desc') return b.ratingsAverage - a.ratingsAverage;
-        if (sortBy === 'duration-asc') return a.duration - b.duration;
-        return 0;
-      });
-  }, [tours, searchTerm, difficulty, sortBy]);
+    if (search === searchTerm.trim()) return;
+    const timer = setTimeout(() => { setSearch(searchTerm.trim()); setPage(1); }, 250);
+    return () => clearTimeout(timer);
+  }, [searchTerm, search]);
+  const params = new URLSearchParams({ search, difficulty, sort: sortBy, page });
+  const { data, error, loading, retry } = useResource('/tours/catalog/cards?' + params);
+  const filteredTours = data?.tours || [];
 
   return (
     <div className="flex-1 pb-20">
@@ -70,10 +39,10 @@ const Home = () => {
           {/* Search & Filter Bar */}
           <div className="pt-6 max-w-2xl mx-auto">
             <div className="bg-white/10 backdrop-blur-md p-2 rounded-2xl border border-white/20 shadow-2xl flex flex-col sm:flex-row gap-2">
-              <div className="flex-1 relative flex items-center">
+              <div className="min-w-0 flex-1 relative flex items-center">
                 <Search className="w-5 h-5 text-slate-300 absolute left-3.5 pointer-events-none" />
                 <input
-                  type="text"
+                  type="search" aria-label="Search tours by name or location" maxLength={100}
                   placeholder="Search by tour name or location..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -83,8 +52,8 @@ const Home = () => {
 
               <div className="flex gap-2">
                 <select
-                  value={difficulty}
-                  onChange={(e) => setDifficulty(e.target.value)}
+                  aria-label="Difficulty" value={difficulty}
+                  onChange={e => { setDifficulty(e.target.value); setPage(1); }}
                   className="bg-slate-800 text-white text-xs rounded-xl px-3 py-2.5 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
                 >
                   <option value="all">All Difficulties</option>
@@ -94,8 +63,8 @@ const Home = () => {
                 </select>
 
                 <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
+                  aria-label="Sort tours" value={sortBy}
+                  onChange={e => { setSortBy(e.target.value); setPage(1); }}
                   className="bg-slate-800 text-white text-xs rounded-xl px-3 py-2.5 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
                 >
                   <option value="default">Sort by: Featured</option>
@@ -111,17 +80,18 @@ const Home = () => {
       </section>
 
       {/* Main Tour Grid */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12">
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Available Tours</h2>
-            <p className="text-sm text-slate-500">
+            {data && <p className="text-sm text-slate-500">
               Showing {filteredTours.length} {filteredTours.length === 1 ? 'tour' : 'tours'}
-            </p>
+            </p>}
           </div>
         </div>
 
         {/* Loading State */}
+        {loading && <p role="status">Loading tours…</p>}
         {loading && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
             {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -140,9 +110,9 @@ const Home = () => {
         {/* Error State */}
         {error && !loading && (
           <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center text-rose-700 max-w-md mx-auto my-12">
-            <p className="font-semibold">{error}</p>
+            <p role="alert" className="font-semibold">{error}</p>
             <button
-              onClick={() => window.location.reload()}
+              onClick={retry}
               className="mt-4 px-4 py-2 bg-rose-600 text-white rounded-xl text-xs font-semibold hover:bg-rose-700"
             >
               Retry
@@ -167,7 +137,8 @@ const Home = () => {
             ))}
           </div>
         )}
-      </main>
+      <Pagination page={page} hasNext={data?.hasNext} onPage={setPage} label="Tour pages" />
+      </div>
     </div>
   );
 };

@@ -52,3 +52,34 @@ test('failed credentials do not invalidate a separate authenticated session', as
   await f.session.restore();
   assert.equal(f.session.snapshot().user, null);
 });
+
+test('a late session restore cannot replace a newer login', async () => {
+  const f = fixture();
+  let release;
+  let started;
+  const waiting = new Promise(resolve => { started = resolve; });
+  f.client.defaults.adapter = config => {
+    const reply = name => ({ status: 200, config, data: { data: { user: { name }, data: { name } } } });
+    if (config.url === '/users/login') return Promise.resolve(reply('New explorer'));
+    started();
+    return new Promise(resolve => { release = () => resolve(reply('Previous explorer')); });
+  };
+  const old = f.session.restore();
+  await waiting;
+  await f.session.login('new@example.invalid', 'fixture');
+  release();
+  await old;
+  assert.equal(f.session.snapshot().user.name, 'New explorer');
+});
+
+test('profile, password change and reset adopt the private user representation', async () => {
+  const f = fixture();
+  for (const update of [() => f.session.updateProfile({ name: 'Explorer' }),
+    () => f.session.changePassword({}), () => f.session.resetPassword('fixture', {})]) {
+    await update();
+    assert.deepEqual(f.session.snapshot().user, f.user);
+  }
+  f.respond(401);
+  await assert.rejects(f.session.changePassword({}));
+  assert.deepEqual(f.session.snapshot().user, f.user);
+});

@@ -47,15 +47,16 @@ exports.checkNestedTour = catchAsync(async (req, res, next) => {
   next();
 });
 
+const author = { path: "user", select: "name photo" };
 exports.getAllReviews = factory.getAll(Review, async req => {
   if (req.params.tourId) return { tour: req.params.tourId };
   const hidden = req.user.role === "admin" ? { archived: true } :
     { $or: [{ secretTour: true }, { archived: true }] };
   return { tour: { $nin: await Tour.distinct("_id", hidden) } };
-});
+}, author);
 
 exports.getReview = catchAsync(async (req, res) => {
-  const review = requireReview(await Review.findOne(reviewFilter(req)));
+  const review = requireReview(await Review.findOne(reviewFilter(req)).populate(author));
   await requireTour(review.tour, null, req.user.role === "admin");
   res.status(200).json({ status: "success", data: { data: review } });
 });

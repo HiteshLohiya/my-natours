@@ -26,10 +26,16 @@ exports.getOne = function (Model, populate) {
   });
 };
 
-exports.getAll = function (Model, getScope) {
+exports.getAll = function (Model, getScope, populate) {
   return catchAsync(async (req, res) => {
     const scope = getScope ? await getScope(req) : {};
-    const rows = await listQuery(Model, req.originalUrl, scope, req.listDefaults);
+    const query = listQuery(Model, req.originalUrl, scope, req.listDefaults);
+    for (const spec of [].concat(populate || [])) {
+      const selection = query.projection() || {};
+      if (selection[spec.path] === 0 || (query.selectedInclusively() && !selection[spec.path])) continue;
+      query.populate(spec);
+    }
+    const rows = await query;
     res.json({ status: "success", results: rows.length, data: { data: rows } });
   });
 };

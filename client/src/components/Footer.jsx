@@ -1,6 +1,7 @@
 import React from 'react';
 import { Compass, Heart } from 'lucide-react';
 
+const year = new Date().getFullYear();
 const Footer = () => {
   return (
     <footer className="mt-auto bg-slate-900 text-slate-400 py-12 border-t border-slate-800">
@@ -15,12 +16,12 @@ const Footer = () => {
           </span>
         </div>
 
-        <p className="text-xs text-slate-500 flex items-center gap-1">
+        <p className="text-xs text-slate-300 flex items-center gap-1">
           Engineered with <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" /> using React, Node.js, Express & MongoDB.
         </p>
 
-        <p className="text-xs text-slate-500">
-          © {new Date().getFullYear()} Natours. All rights reserved.
+        <p className="text-xs text-slate-300">
+          © {year} Natours. All rights reserved.
         </p>
       </div>
     </footer>

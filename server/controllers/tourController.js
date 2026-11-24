@@ -1,3 +1,4 @@
+const pageParams = require("../utils/pageParams");
 const { imageUpload, jpeg } = require("../utils/imageUpload");
 const { writeFile, unlink } = require("node:fs/promises");
 const path = require("node:path");
@@ -64,8 +65,42 @@ async function tourInput(body) {
   return body;
 }
 
-exports.getAllTours = factory.getAll(Tour);
-exports.getTour = factory.getOne(Tour, { path: "reviews" });
+exports.getAllTours = factory.getAll(Tour, null, { path: "guides", select: "name role photo" });
+exports.getCards = catchAsync(async (req, res) => {
+  const { page, search = "", difficulty = "all", sort = "default" } = pageParams(req, ["search", "difficulty", "sort"]);
+  const sorts = { default: "-createdAt", "price-asc": "price", "price-desc": "-price",
+    "rating-desc": "-ratingsAverage", "duration-asc": "duration" };
+  if (!Object.hasOwn(sorts, sort) || !["all", "easy", "medium", "difficult"].includes(difficulty)) {
+    throw new AppError("Invalid catalog filter.", 400);
+  }
+  const filter = {};
+  if (difficulty !== "all") filter.difficulty = difficulty;
+  if (search.trim()) {
+    const pattern = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    filter.$or = [{ name: pattern }, { "startLocation.description": pattern }];
+  }
+  const size = 12;
+  const rows = await Tour.find(filter)
+    .select("name slug difficulty duration maxGroupSize price ratingsAverage ratingsQuantity summary imageCover startDates startLocation.description locations.day")
+    .sort(sorts[sort] + " _id").skip((page - 1) * size).limit(size + 1).lean();
+  res.json({ status: "success", data: { tours: rows.slice(0, size), hasNext: rows.length > size } });
+});
+
+exports.getTour = catchAsync(async (req, res) => {
+  const { page } = pageParams(req);
+  const filter = mongoose.isObjectIdOrHexString(req.params.id) ? { _id: req.params.id } : { slug: req.params.id };
+  const size = 12;
+  const tour = await Tour.findOne(filter).select("-__v -secretTour")
+    .populate({ path: "guides", select: "name role photo" })
+    .populate({ path: "reviews", select: "review rating user tour", populate: { path: "user", select: "name photo" }, options: {
+      sort: { createdAt: -1, _id: -1 }, skip: (page - 1) * size, limit: size + 1,
+    } });
+  if (!tour) throw new AppError("Tour not found.", 404);
+  const data = tour.toJSON();
+  const hasNext = data.reviews.length > size;
+  data.reviews = data.reviews.slice(0, size);
+  res.json({ status: "success", data: { data, hasNext } });
+});
 exports.addTour = catchAsync(async (req, res) => {
   const tour = await Tour.create(await tourInput(req.body));
   res.status(201).json({ status: "success", data: { data: tour } });
