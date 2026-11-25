@@ -1,5 +1,6 @@
 const path = require("path");
 const express = require("express");
+const mongoose = require("mongoose");
 const morgan = require("morgan");
 const rateLimit = require("express-rate-limit");
 const helmet = require("helmet");
@@ -16,7 +17,7 @@ const userRouter = require("./routes/userRoutes.js");
 const reviewRouter = require("./routes/reviewRoutes.js");
 const bookingRouter = require("./routes/bookingRoutes.js");
 const bookingController = require("./controllers/bookingController");
-const gloabalErrorHandler = require("./controllers/errorController.js");
+const globalErrorHandler = require("./controllers/errorController.js");
 
 const app = express();
 
@@ -35,15 +36,26 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 
-// Serving Static files (e.g. tour images and user avatars)
-app.use(express.static(path.join(__dirname, "public")));
+// Apply headers to HTML, bundles and images as well as the API.
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "same-origin" },
+  referrerPolicy: { policy: "no-referrer" },
+  contentSecurityPolicy: { directives: { objectSrc: ["'none'"], frameAncestors: ["'none'"] } },
+}));
+app.use(compression());
+app.use("/img", express.static(path.join(__dirname, "public/img")));
 
-// Set Security HTTP headers (allow cross-origin images/resources)
-app.use(
-  helmet({
-    crossOriginResourcePolicy: { policy: "cross-origin" },
-  })
-);
+app.get("/api/v1/health", (req, res) => res.json({ status: "success", message: "Natours API is healthy" }));
+app.get("/api/v1/ready", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    if (!app.locals.draining && mongoose.connection.readyState === 1) {
+      await mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 1500 });
+      if (!app.locals.draining) return res.json({ status: "ready" });
+    }
+  } catch { /* A disconnected or unresponsive database is unready. */ }
+  res.status(503).json({ status: "unavailable" });
+});
 
 // Development logging
 if (process.env.NODE_ENV === "development") {
@@ -91,32 +103,24 @@ app.use(
   })
 );
 
-// Compress text responses
-app.use(compression());
-
-// Request timestamp middleware
-app.use((req, res, next) => {
-  req.requestTime = new Date().toISOString();
-  next();
-});
-
 // 2) API Routes
 app.use("/api/v1/tours", tourRouter);
 app.use("/api/v1/users", userRouter);
 app.use("/api/v1/reviews", reviewRouter);
 app.use("/api/v1/bookings", bookingRouter);
 
-// Health check endpoint
-app.get("/api/v1/health", (req, res) => {
-  res.status(200).json({ status: "success", message: "Natours API is healthy" });
-});
-
-// Handle unhandled routes
-app.all("*", (req, res, next) => {
-  next(new AppError("Route not found.", 404));
-});
-
-// Global error handling middleware
-app.use(gloabalErrorHandler);
+const missing = (req, res, next) => next(new AppError("Route not found.", 404));
+app.use(["/api", "/img", "/webhook-checkout"], missing);
+if (process.env.NODE_ENV === "production") {
+  const dist = path.join(__dirname, "../client/dist");
+  app.use(express.static(dist, { index: false, redirect: false }));
+  app.use("/assets", missing);
+  app.get("*", (req, res, next) => {
+    if (path.extname(req.path) || !req.accepts("html")) return next();
+    res.set("Cache-Control", "no-cache").sendFile(path.join(dist, "index.html"));
+  });
+}
+app.use(missing);
+app.use(globalErrorHandler);
 
 module.exports = app;

@@ -1,4 +1,4 @@
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import useAction from '../hooks/useAction';
 import { Field, Notice, Submit } from '../components/FormControls';
 

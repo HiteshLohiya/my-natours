@@ -13,11 +13,11 @@ The SPA uses the existing HttpOnly cookie, session restoration and mutation head
 
 Signup returns the account and cookie after the account write. Welcome delivery then runs in the same process, with at most four concurrent attempts and SMTP timeouts. Busy, failed or interrupted deliveries can be lost. The log reports failure without addresses or reset tokens. A durable outbox with retries would be a separate operational commitment. Password-reset requests retain their generic acknowledgement and token-specific cleanup after delivery failure. Templates escape HTML text and attributes and accept HTTP(S) links.
 
-## Reservation scope and approval
+## Deferred departure reservations
 
 A booking currently represents a single Checkout purchase. Checkout has quantity one. A tour's start dates and maximum group size supply catalog information; bookings do not store the selected departure or track available seats.
 
-A future reservation design would give each departure a stable ID and capacity, validate positive requested quantities, and store departure, quantity, currency and unit-price snapshots. A transaction would create a time-limited hold only if enough seats remain. Signed fulfillment would convert the hold once, and an expiry/reconciliation worker would release abandoned holds and resolve late payments. Existing purchases would retain unknown departure and quantity. This changes the booking schema, checkout contract and operational responsibilities and requires separate approval.
+A future reservation design would give each departure a stable ID and capacity, validate positive requested quantities, and store departure, quantity, currency and unit-price snapshots. A transaction would create a time-limited hold only if enough seats remain. Signed fulfillment would convert the hold once, and an expiry/reconciliation worker would release abandoned holds and resolve late payments. Existing purchases would retain unknown departure and quantity. The project owner deferred departure selection, multiple-seat purchases, capacity enforcement, temporary holds and late-payment reconciliation in Bundle 6. NAT-029 remains partial. The current system provides no departure-level overbooking prevention.
 
 ## Reproducing the checks
 

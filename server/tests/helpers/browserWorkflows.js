@@ -7,7 +7,7 @@ module.exports = async function runBrowser(t, { origin, password, tour, tours, a
   const { chromium } = require(process.env.NATOURS_TEST_PLAYWRIGHT);
   const browser = await chromium.launch({ executablePath: process.env.NATOURS_TEST_CHROME, headless: true });
   t.after(() => browser.close());
-  const context = await browser.newContext({ viewport: { width: 320, height: 740 } });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 320, height: 740 } });
   await context.route("**/*", route => route.request().url().startsWith(origin + "/") ? route.continue() : route.abort());
   const transport = nodemailer.createTransport({ streamTransport: true, buffer: true });
   let resetUrl;
@@ -50,13 +50,15 @@ module.exports = async function runBrowser(t, { origin, password, tour, tours, a
   }
   await menu.click();
   await click('link','Sign up');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'content');
+  await page.waitForFunction(() => document.activeElement.id === 'content', null, { timeout: 6000 });
   await type('Full Name', 'Browser Explorer');
   await type('Email Address', 'browser@example.invalid');
   await type('Password', password);
   await type('Confirm Password', password);
   await click('button','Sign Up');
   await page.waitForURL(origin + '/');
+  const cookie = (await context.cookies(origin)).find(c => c.name === 'jwt');
+  assert.ok(cookie && cookie.secure && cookie.httpOnly && cookie.sameSite === 'Lax');
   await menu.click();
   for (const width of [320,375]) {
     await page.setViewportSize({ width, height: 740 });
@@ -86,6 +88,8 @@ module.exports = async function runBrowser(t, { origin, password, tour, tours, a
   await text('Password changed.');
   await wide();
   await click('button','Log out');
+  await by('link','Log in').waitFor();
+  assert.ok(!(await context.cookies(origin)).some(c => c.name === 'jwt'));
   await login('updated@example.invalid', updatedPass);
   await click('button','Log out');
   await page.goto(origin + '/login');
@@ -97,6 +101,7 @@ module.exports = async function runBrowser(t, { origin, password, tour, tours, a
   for (let i=0; i<100 && !resetUrl; i++) await delay(20);
   assert.ok(resetUrl?.startsWith(origin + '/reset-password/'));
   await page.goto(resetUrl);
+  await page.reload();
   await type('New password (at least 8 characters)','ResetFixture123');
   await type('Confirm new password','wrong-fixture');
   await click('button','Reset password');
@@ -123,7 +128,7 @@ module.exports = async function runBrowser(t, { origin, password, tour, tours, a
   await text('Other review');
   assert.equal(await by('button','Edit review').count(),0);
   await click('button','Write a review');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'review-text');
+  await page.waitForFunction(() => document.activeElement.id === 'review-text', null, { timeout: 6000 });
   await type('Review text','Browser review');
   await click('button','Save review');
   await text('Browser review');

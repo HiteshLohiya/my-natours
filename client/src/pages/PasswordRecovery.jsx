@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { Field, Notice, Submit } from '../components/FormControls';
 import useAction from '../hooks/useAction';
 import { passwords } from '../services/passwords';

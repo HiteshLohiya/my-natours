@@ -36,8 +36,9 @@ test("purchase history, catalog, signup and account flows on a disposable databa
   await once(server, "listening");
   t.after(() => new Promise(resolve => server.close(resolve)));
   const origin = "http://127.0.0.1:" + server.address().port;
-  Object.assign(process.env, { CLIENT_URL: origin, NODE_ENV: "test", JWT_SECRET: crypto.randomBytes(32).toString("hex"),
-    JWT_EXPIRES_IN: "1h", STRIPE_SECRET_KEY: "sk_test_offline" });
+  const publicOrigin = await require("./helpers/httpsProxy")(t, dir, server.address().port);
+  Object.assign(process.env, { CLIENT_URL: publicOrigin, TRUSTED_PROXIES: "loopback", NODE_ENV: "production", JWT_SECRET: crypto.randomBytes(32).toString("hex"),
+    JWT_EXPIRES_IN: "1h", STRIPE_WEBHOOK_SECRET: crypto.randomBytes(32).toString("hex") });
   const uploads = path.join(dir, "avatars");
   await fs.mkdir(uploads);
   const write = fs.writeFile.bind(fs);
@@ -50,11 +51,8 @@ test("purchase history, catalog, signup and account flows on a disposable databa
   const Tour = require("../models/tourModel");
   const Review = require("../models/reviewModel");
   const Booking = require("../models/bookingModel");
-  const dist = path.resolve(__dirname, "../../client/dist");
   site.use("/img/users", express.static(uploads));
-  site.use((req, res, next) => /^\/(api|img)\//.test(req.path) ? app(req, res, next) : next());
-  site.use(express.static(dist));
-  site.get("*", (req, res) => res.sendFile(path.join(dist, "index.html")));
+  site.use(app);
   for (const model of [Tour, Review, User]) await model.createIndexes();
   const password = "LocalFixture123";
   const other = await User.create({ name: "Other reviewer", email: "other@example.invalid", password, passwordConfirm: password });
@@ -126,6 +124,50 @@ test("purchase history, catalog, signup and account flows on a disposable databa
     skip: !process.env.NATOURS_TEST_PLAYWRIGHT || !process.env.NATOURS_TEST_CHROME,
   }, async t => {
     const runBrowser = require("./helpers/browserWorkflows");
-    await runBrowser(t, { origin, password, tour, other, admin, tours, archived, Booking, User });
+    await runBrowser(t, { origin: publicOrigin, password, tour, other, admin, tours, archived, Booking, User });
+  });
+
+  await t.test("manual unique index migration and concurrent signed raw webhook delivery", async () => {
+    const session = { id: "cs_fixture_replay", mode: "payment", payment_status: "paid", currency: "usd",
+      amount_total: 4500, client_reference_id: tour.id, metadata: { userId: other.id, tourId: tour.id, amountCents: "4500" } };
+    const body = JSON.stringify({ type: "checkout.session.completed", data: { object: session } }, null, 2);
+    const signature = require("stripe").webhooks.generateTestHeaderString({ payload: body, secret: process.env.STRIPE_WEBHOOK_SECRET });
+    const deliver = (payload = body) => fetch(origin + "/webhook-checkout", { method: "POST", body: payload,
+      headers: { "Content-Type": "application/json", "stripe-signature": signature } }).then(res => res.status);
+    assert.equal(await deliver(), 503);
+    const index = await Booking.collection.createIndex({ stripeCheckoutSessionId: 1 },
+      { unique: true, sparse: true, name: "uniq_booking_checkout_session" });
+    assert.equal(await Booking.hasCheckoutIndex(), true);
+    assert.equal(await deliver(JSON.stringify(JSON.parse(body))), 400);
+    assert.deepEqual(await Promise.all(Array.from({ length: 8 }, () => deliver())), Array(8).fill(200));
+    assert.equal(await deliver(), 200);
+    const filter = { stripeCheckoutSessionId: session.id };
+    const [row] = await Booking.find(filter).lean();
+    assert.equal(row.price, 45);
+    assert.ok(row.user.equals(other._id) && row.tour.equals(tour._id));
+    assert.equal(await Booking.countDocuments(filter), 1);
+    await assert.rejects(Booking.collection.insertOne(filter), err => err.code === 11000);
+    assert.ok(await Booking.countDocuments({ stripeCheckoutSessionId: { $exists: false } }) >= 2);
+    await Booking.collection.dropIndex(index);
+    assert.equal(await deliver(), 503);
+  });
+
+  await t.test("purchase-history index rehearsal measures the same ordered result", async t => {
+    const purchases = Booking.collection;
+    const rows = Array.from({ length: 1200 }, (_, i) => ({ user: i % 20 === 0 ? other._id : admin._id,
+      tour: tour._id, price: 45, createdAt: new Date(2020, 0, 1, 0, 0, i) }));
+    await purchases.insertMany(rows);
+    const query = () => purchases.find({ user: other._id }, { projection: { price: 1, paid: 1, tour: 1, createdAt: 1 } })
+      .sort({ createdAt: -1, _id: -1 }).limit(11);
+    const expected = await query().toArray();
+    const before = (await query().explain("executionStats")).executionStats;
+    const name = await purchases.createIndex({ user: 1, createdAt: -1, _id: -1 });
+    const after = (await query().explain("executionStats")).executionStats;
+    assert.deepEqual(await query().toArray(), expected);
+    assert.ok(after.totalDocsExamined < before.totalDocsExamined);
+    assert.ok(after.totalKeysExamined > 0);
+    t.diagnostic("Documents examined " + before.totalDocsExamined + " -> " + after.totalDocsExamined +
+      ", index keys examined " + after.totalKeysExamined + ", rows returned " + after.nReturned);
+    await purchases.dropIndex(name);
   });
 });

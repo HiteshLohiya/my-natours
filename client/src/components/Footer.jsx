@@ -1,4 +1,3 @@
-import React from 'react';
 import { Compass, Heart } from 'lucide-react';
 
 const year = new Date().getFullYear();

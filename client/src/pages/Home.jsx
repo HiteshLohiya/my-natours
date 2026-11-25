@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import useResource from '../hooks/useResource';
 import { Pagination } from '../components/FormControls';
 import TourCard from '../components/TourCard';

@@ -1,7 +1,7 @@
 import useAction from '../hooks/useAction';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { User, Mail, Lock, Loader2, ArrowRight } from 'lucide-react';
 
 const Signup = () => {

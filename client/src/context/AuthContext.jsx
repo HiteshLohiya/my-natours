@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { session } from '../services/session';
 
-const AuthContext = createContext(null);
+import { AuthContext } from './useAuth';
 
 export function AuthProvider({ children }) {
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
@@ -13,5 +13,3 @@ export function AuthProvider({ children }) {
     updateProfile: session.updateProfile, changePassword: session.changePassword, resetPassword: session.resetPassword,
     logout: session.logout, restore: session.restore }}>{children}</AuthContext.Provider>;
 }
-
-export const useAuth = () => useContext(AuthContext);

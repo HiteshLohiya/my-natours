@@ -1,123 +1,39 @@
-# Natours — Modern MERN Full-Stack Application
+# Natours MERN
 
-An enterprise-ready, decoupled **MERN (MongoDB, Express, React, Node.js)** adventure booking platform engineered with high-performance client-side navigation, Tailwind CSS, Stripe checkout integration, JWT authentication, and geospatial queries.
+Natours is a React tour catalog with account management, reviews and individual purchase history. Express exposes JSON APIs, serves tour images and hosts the Vite production build. Mongoose stores tours, users, reviews and bookings. Review writes use replica-set transactions. Checkout fulfillment uses signed Stripe events and a unique Checkout Session index. Opening Checkout is disabled by default.
 
----
+## Install and develop
 
-## 🌟 Key Highlights & Upgrades from Legacy Natours
+From the project root, use Node 20.19+ on 20.x or 22.12+ on a compatible later line. Use a supported 64-bit platform for Sharp. The three manifests share Vite's Node requirement. CI pins Node 22.23.5.
 
-- **Decoupled Architecture**: Completely replaced server-rendered Pug templates and legacy Parcel bundling with an independent **Vite + React** Single Page Application (SPA).
-- **Modern UI / UX**: Rebuilt with **Tailwind CSS**, Lucide Icons, responsive navigation, and card overlays.
-- **RESTful Backend API**: Pure JSON REST API with CORS credentials support, Helmet CSP configuration for cross-origin assets, and custom error handling.
-- **Client-Side Auth State**: Global `AuthContext` with automatic cookie-based session restoration, and Protected Routes (`/my-bookings`).
-- **Interactive Tour Explorer**: Real-time client-side search by tour name or location, difficulty filters, and sorting controls without page reloads.
-- **Direct Stripe Payments**: Integrated checkout session redirects and booking webhooks.
+1. Run `npm run install:all` for clean root, backend and client installs from the three lockfiles. This replaces existing node_modules in those locations.
+2. For a **new** local setup, copy `server/config.env.example` to `server/config.env` if that file does not yet exist. Keep real configuration private. Set a database URI, JWT secret and expiry. The API resolves its file relative to server/config.js. Process environment values take precedence.
+3. Use a replica set with the baseline indexes described in the deployment guide. The existing local fixture importer can initialize a separately named, empty loopback database when explicitly desired. No seed operation is part of startup, installation or catalog verification.
+4. Run `npm run dev`. Open the local Vite URL (normally http://localhost:5173). The API defaults to port 3000. If you choose another backend port, export PORT to the launcher so Vite uses the same target. Set CLIENT_URL to the actual browser origin. Individual launchers are `npm run server` and `npm run client`.
 
----
+## Verify the project
 
-## 🏗️ Architecture & Folder Structure
+| Command from the root | Coverage |
+|---|---|
+| `npm run test:client` | Frontend session unit tests |
+| `npm run test:server` | Backend regressions, HTTP tests and any configured integrations |
+| `npm test` | All discovered frontend and backend tests. Optional MongoDB and browser suites skip when tools are absent. |
+| `npm run test:full` | Requires all three fixture tools, builds the SPA, then runs the complete suite. |
+| `npm run check:server` and `npm run lint` | Backend JavaScript syntax and frontend lint |
+| `npm run build` and `npm run audit:all` | Production React build and audits of all three lockfiles |
+| `npm run smoke:catalog -- http://localhost:5173` | Read-only comparison of the live catalog, cards and ID/slug details against all 27 checked-in 2027 timestamps |
+| `npm start` | Normal server entry. Set NODE_ENV=production to serve the built SPA under the same origin. |
 
-```
-natours-mern/
-├── client/                     # Vite + React Frontend SPA
-│   ├── src/
-│   │   ├── components/         # Reusable UI (Navbar, Footer, TourCard)
-│   │   ├── context/            # AuthContext (user, login, signup, logout)
-│   │   ├── pages/              # Views (Home, TourDetail, Login, Signup, MyBookings)
-│   │   ├── services/           # Axios client with interceptors
-│   │   ├── App.jsx             # React Router v6 setup & protected routes
-│   │   └── index.css           # Tailwind CSS directives
-│   ├── package.json
-│   └── vite.config.js          # Vite configuration with API reverse proxy
-│
-├── server/                     # Express & MongoDB REST API
-│   ├── controllers/            # Route controllers (Tours, Users, Bookings, Reviews)
-│   ├── models/                 # Mongoose schemas (Tour, User, Booking, Review)
-│   ├── routes/                 # REST API route declarations
-│   ├── utils/                  # AppError, catchAsync, APIFeatures, Email
-│   ├── public/img/             # Static assets (tour photos and user avatars)
-│   ├── app.js                  # Express middleware pipeline & security config
-│   ├── server.js               # Database connection and server listener
-│   ├── config.env              # Environment variables (Mongo URI, Stripe, JWT)
-│   └── package.json
-│
-├── package.json                # Root monorepo script runner (Concurrently)
-└── .gitignore
-```
+For full tests, install a platform-compatible MongoDB Community 8.0.38 executable and OpenSSL on the test machine. Set NATOURS_TEST_MONGOD to the absolute mongod executable. Use an installed Playwright or playwright-core module and matching Chromium executable. Set NATOURS_TEST_PLAYWRIGHT to the absolute module path and NATOURS_TEST_CHROME to the absolute executable. The workflow shows the pinned Linux downloads, checksum and browser installation. Test workers spawn private loopback replica sets and use fresh browser contexts, transient TLS keys, offline mail and locally signed webhook fixtures. All test writes go to isolated storage. A normal fast run can skip these checks, so use the full command for release verification.
 
----
+## Production and audit references
 
-## 🚀 Getting Started
+Build with development dependencies available. Run `npm run build`, then `NODE_ENV=production npm start` with production configuration and the built client/dist present beside server. Terminate HTTPS at a trusted reverse proxy and forward the SPA, images, API and webhook to this one Express process. Send readiness probes to /api/v1/ready and liveness probes to /api/v1/health.
 
-### 1. Prerequisites
-- **Node.js** 20.19+ on the 20.x line, or 22.12+ (the backend supports Node 20.9+ on 20.x or Node 22+, and Vite sets the higher full-stack minimum)
-- **MongoDB** (Atlas connection URI or local MongoDB)
-
-### 2. Configure Environment Variables
-Verify your database credentials and secrets in `server/config.env`:
-```env
-NODE_ENV=development
-PORT=3000
-DATABASE=<your_mongodb_connection_string>
-DATABASE_PASSWORD=<your_password>
-JWT_SECRET=<your_jwt_secret>
-JWT_EXPIRES_IN=90d
-JWT_COOKIE_EXPIRES_IN=90
-STRIPE_SECRET_KEY=<your_stripe_secret_key>
-CLIENT_URL=http://localhost:5173
-```
-
-### 3. Run Both Servers Concurrently
-From the root directory (`natours-mern`):
-```bash
-npm run dev
-```
-
-This starts:
-- 🚀 **Express REST API**: `http://localhost:3000`
-- ⚡ **Vite + React Client**: `http://localhost:5173`
-
-You can also run them independently:
-```bash
-# Run only the backend
-npm run server
-
-# Run only the React frontend
-npm run client
-```
-
----
-
-## 📡 REST API Summary
-
-| Method | Endpoint | Description | Access |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/tours` | Get all tours (supports filter, sort, limit, page) | Public |
-| `GET` | `/api/v1/tours/:id` | Get single tour by ID or Slug (with pop reviews) | Public |
-| `POST` | `/api/v1/users/signup` | Register a new user | Public |
-| `POST` | `/api/v1/users/login` | Log in and set the HttpOnly session cookie | Public |
-| `GET` | `/api/v1/users/me` | Fetch logged-in user profile | Protected |
-| `POST` | `/api/v1/bookings/checkout-session/:tourId` | Create Stripe checkout session | Protected |
-| `GET` | `/api/v1/bookings/my-tours` | Get all tours booked by current user | Protected |
-
-### Browser session and API security
-
-Serve the SPA and API at one HTTPS origin in production. Set `CLIENT_URL` to that
-origin. Vite proxies local development calls to the API. Browser login and signup
-set the `jwt` HttpOnly, SameSite=Lax cookie (Secure in production). The SPA calls
-`GET /api/v1/users/me` to restore its session. Logout uses
-`POST /api/v1/users/logout`. Both cookie-authenticated and API clients must send
-`X-Natours-Request: 1` on API mutations. Browser Origins must match the configured
-client. Stripe uses its separate raw-body signature-verified webhook.
-
-Bearer JWTs remain accepted for existing API clients. Cookie credentials take
-precedence. Logout clears the browser cookie. A copied JWT remains usable until
-its configured expiry unless account/password checks reject it. Only configure
-`TRUSTED_PROXIES` with the IP addresses or subnets of your reverse proxies.
-Authentication limits are in-memory per process and reset on restart.
-
-From the repository root, run all isolated review, payment, upload, email and session regression tests with `node --test server/tests/*.test.js client/tests/*.test.js`.
-
-The [backend correctness guide](docs/backend-correctness.md) covers the manual slug index migration, booking history, local seed importer and disposable MongoDB tests.
-
-See [frontend workflows](docs/frontend-workflows.md) for account and review routes, purchase history, optional browser tests and the proposed reservation design.
+- [Deployment configuration, lifecycle and production smoke checks](docs/deployment.md)
+- [Approval checklist for migrations, providers and deployment](docs/external-approvals.md)
+- [Final issue-by-issue audit status](docs/audit-status.md)
+- [Booking fulfillment and index runbook](docs/booking-index.md)
+- [Tour writes, slug migration, local fixtures and visibility](docs/backend-correctness.md)
+- [Account, catalog, reviews, purchase history and deferred reservations](docs/frontend-workflows.md)
+- [CI workflow](.github/workflows/verify.yml) and [project checkpoints](TASK_PROGRESS.md)

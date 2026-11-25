@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import useResource from '../hooks/useResource';
 import useAction from '../hooks/useAction';
 import Reviews from '../components/Reviews';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import {
   Calendar,
   TrendingUp,

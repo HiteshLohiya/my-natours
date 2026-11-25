@@ -32,7 +32,9 @@ const sessionIndex = { name: "uniq_booking_checkout_session", unique: true, spar
 bookingSchema.index({ stripeCheckoutSessionId: 1 }, sessionIndex);
 
 bookingSchema.statics.hasCheckoutIndex = async function () {
-  const indexes = await this.collection.indexes();
+  let indexes;
+  try { indexes = await this.collection.indexes(); }
+  catch (err) { if (err.code === 26) return false; throw err; }
   return indexes.some(index =>
     index.name === sessionIndex.name && index.unique === true && index.sparse === true &&
     Object.keys(index.key).length === 1 && index.key.stripeCheckoutSessionId === 1

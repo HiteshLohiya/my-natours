@@ -16,27 +16,15 @@ module.exports = class Email {
 
   newTransport() {
     const timeouts = { connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000 };
-    if (process.env.NODE_ENV === "production" && process.env.BREVO_HOST) {
-      return nodemailer.createTransport({
-        ...timeouts,
-        host: process.env.BREVO_HOST,
-        port: process.env.BREVO_PORT,
-        auth: {
-          user: process.env.BREVO_LOGIN,
-          pass: process.env.BREVO_PASSWORD,
-        },
-      });
+    const brevo = process.env.NODE_ENV === "production" && process.env.BREVO_HOST;
+    const host = brevo ? process.env.BREVO_HOST : process.env.EMAIL_HOST;
+    const port = Number(brevo ? process.env.BREVO_PORT : process.env.EMAIL_PORT || 2525);
+    const user = brevo ? process.env.BREVO_LOGIN : process.env.EMAIL_USERNAME;
+    const pass = brevo ? process.env.BREVO_PASSWORD : process.env.EMAIL_PASSWORD;
+    if (!host || !user || !pass || !Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error("Email delivery is unavailable.");
     }
-
-    return nodemailer.createTransport({
-      ...timeouts,
-      host: process.env.EMAIL_HOST || "sandbox.smtp.mailtrap.io",
-      port: process.env.EMAIL_PORT || 2525,
-      auth: {
-        user: process.env.EMAIL_USERNAME,
-        pass: process.env.EMAIL_PASSWORD,
-      },
-    });
+    return nodemailer.createTransport({ ...timeouts, host, port, secure: port === 465, auth: { user, pass } });
   }
 
   generateHtml(template, subject) {

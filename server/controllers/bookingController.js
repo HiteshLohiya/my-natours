@@ -15,6 +15,9 @@ async function requireCheckoutIndex() {
 }
 
 exports.getCheckoutSession = catchAsync(async (req, res, next) => {
+  if (process.env.CHECKOUT_ENABLED !== "true" || !stripe.checkout || !process.env.STRIPE_WEBHOOK_SECRET) {
+    throw new AppError("Checkout is unavailable.", 503);
+  }
   if (!mongoose.isObjectIdOrHexString(req.params.tourId)) {
     return next(new AppError("Invalid tour ID.", 400));
   }
@@ -42,7 +45,7 @@ exports.getCheckoutSession = catchAsync(async (req, res, next) => {
         product_data: {
           name: `${tour.name} Tour`,
           description: tour.summary,
-          images: [`${req.protocol}://${req.get("host")}/img/tours/${tour.imageCover}`],
+          images: [`${clientUrl}/img/tours/${tour.imageCover}`],
         },
       },
     }],
@@ -88,6 +91,7 @@ async function fulfillBooking(session) {
 }
 
 exports.webhookCheckout = async (req, res) => {
+  if (!process.env.STRIPE_WEBHOOK_SECRET) return res.status(503).json({ message: "Webhook is unavailable." });
   let event;
   try {
     event = stripe.webhooks.constructEvent(req.body, req.headers["stripe-signature"],

@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 
 // This worker never loads config.env, starts the app, or connects to MongoDB.
+process.env.CHECKOUT_ENABLED = "true"; // Checkout API calls in this worker are mocked.
 process.env.STRIPE_SECRET_KEY = "sk_test_offline";
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_offline";
 const stripe = require("../utils/stripeClient");
