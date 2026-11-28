@@ -11,6 +11,8 @@ The SPA uses the existing HttpOnly cookie, session restoration and mutation head
 
 ## Welcome and reset mail
 
+Reusable native JavaScript functions in `server/utils/emailTemplates.js` render the existing welcome and password-reset layouts. `server/utils/email.js` supplies the first name/link, retains the subjects and SMTP handling, and generates plain-text alternatives from the HTML. Both template functions validate HTTP(S) links without embedded credentials and escape dynamic names and link attributes. No Pug templates or template-engine dependency remain in the active checkout. Run `node --test server/tests/email-templates.test.js` for direct rendering, injection rejection and offline MIME checks. Verification on 28 November 2026: all four focused checks passed, HTML matched the previous renderer byte-for-byte across 18 cases, and Chrome rendered both emails at 375/800 px without overflow or network requests. The full default suite passed 43 tests with four database groups skipped because NATOURS_TEST_MONGOD is unset/unavailable; the full command fails explicitly at that missing-tool check. SMTP delivery and individual email-client rendering were not exercised.
+
 Signup returns the account and cookie after the account write. Welcome delivery then runs in the same process, with at most four concurrent attempts and SMTP timeouts. Busy, failed or interrupted deliveries can be lost. The log reports failure without addresses or reset tokens. A durable outbox with retries would be a separate operational commitment. Password-reset requests retain their generic acknowledgement and token-specific cleanup after delivery failure. Templates escape HTML text and attributes and accept HTTP(S) links.
 
 ## Deferred departure reservations

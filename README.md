@@ -2,6 +2,8 @@
 
 Natours is a React tour catalog with account management, reviews and individual purchase history. Express exposes JSON APIs, serves tour images and hosts the Vite production build. Mongoose stores tours, users, reviews and bookings. Review writes use replica-set transactions. Checkout fulfillment uses signed Stripe events and a unique Checkout Session index. Opening Checkout is disabled by default.
 
+Welcome and password-reset emails use reusable native JavaScript HTML template functions in `server/utils/emailTemplates.js`. Dynamic text and link attributes are escaped, links accept only HTTP(S) without embedded credentials, and `email.js` derives the plain-text alternative with html-to-text. No Pug or other template engine is required. Email regressions compose messages offline without SMTP delivery.
+
 ## Install and develop
 
 From the project root, use Node 20.19+ on 20.x or 22.12+ on a compatible later line. Use a supported 64-bit platform for Sharp. The three manifests share Vite's Node requirement. CI pins Node 22.23.5.
