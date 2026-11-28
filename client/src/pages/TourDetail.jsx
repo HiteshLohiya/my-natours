@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { upcomingDepartureLabel } from '../services/departures';
 import useResource from '../hooks/useResource';
 import useAction from '../hooks/useAction';
 import Reviews from '../components/Reviews';
@@ -59,12 +60,7 @@ const TourDetail = () => {
     );
   }
 
-  const nextDate = tour.startDates?.[0]
-    ? new Date(tour.startDates[0]).toLocaleString('en-us', {
-        month: 'long',
-        year: 'numeric',
-      })
-    : 'Upcoming';
+  const nextDate = upcomingDepartureLabel(tour.startDates);
 
   return (
     <div className="flex-1 pb-24">

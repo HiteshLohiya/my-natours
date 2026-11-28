@@ -29,6 +29,13 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: [true, "Enter a valid password!"],
     minlength: 8,
+    validate: {
+      validator: function (value) {
+        // Existing bcrypt hashes and legacy login inputs remain compatible.
+        return !this.isModified("password") || Buffer.byteLength(value, "utf8") <= 72;
+      },
+      message: "New passwords must contain at most 72 UTF-8 bytes.",
+    },
     select: false, // (We don't want to show password to the client)
   },
   passwordConfirm: {
@@ -43,6 +50,8 @@ const userSchema = new mongoose.Schema({
     },
   },
   passwordChangedAt: Date,
+  // Absent on legacy accounts until their next password write. Public output is allowlisted.
+  credentialVersion: String,
   passwordResetToken: { type: String, select: false },
   passwordResetExpires: { type: Date, select: false },
   active: {
@@ -72,11 +81,14 @@ userSchema.pre("save", async function (next) {
 });
 
 userSchema.pre("save", async function (next) {
-  if (!this.isModified("password") || this.isNew) {
+  if (!this.isModified("password")) {
     return next();
   }
 
-  this.passwordChangedAt = Date.now() - 1000;
+  this.credentialVersion = crypto.randomUUID();
+  if (!this.isNew) this.passwordChangedAt = new Date();
+  // Evaluate expiry after hashing, at the conditional write boundary.
+  if (this.$where?.passwordResetToken) this.$where.passwordResetExpires = { $gt: new Date() };
   next();
 });
 
@@ -91,10 +103,15 @@ userSchema.methods.correctPassword = async function (
   candidatePassword,
   userPassword
 ) {
+  // Versioned credentials were set under the byte-limit policy. Legacy hashes
+  // cannot reveal their original length, so retain their old comparison rules.
+  if (typeof candidatePassword !== "string" ||
+      (this.credentialVersion && Buffer.byteLength(candidatePassword, "utf8") > 72)) return false;
   return await bcrypt.compare(candidatePassword, userPassword);
 };
 
-userSchema.methods.changedPasswordAfter = function (JWTtimestamp) {
+userSchema.methods.changedPasswordAfter = function (JWTtimestamp, credentialVersion) {
+  if (this.credentialVersion) return credentialVersion !== this.credentialVersion;
   if (this.passwordChangedAt) {
     const changedTimestamp = parseInt(
       this.passwordChangedAt.getTime() / 1000,

@@ -44,6 +44,7 @@ export default function Account() {
     </form>
     <form className="form-card" aria-label="Change password" onSubmit={savePassword}>
       <h2 className="text-xl font-bold">Change password</h2>
+      <p className="text-sm text-slate-600">New passwords allow at most 72 UTF-8 bytes. Unicode characters may use multiple bytes.</p>
       <Field label="Current password" name="passwordCurrent" type="password" required autoComplete="current-password" />
       <Field label="New password (at least 8 characters)" name="password" type="password" minLength={8} required autoComplete="new-password" />
       <Field label="Confirm new password" name="passwordConfirm" type="password" minLength={8} required autoComplete="new-password" />

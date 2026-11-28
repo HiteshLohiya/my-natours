@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { upcomingDepartureLabel } from '../services/departures';
 import { MapPin, Calendar, Flag, User, Star } from 'lucide-react';
 
 const difficultyColors = {
@@ -8,12 +9,7 @@ const difficultyColors = {
 };
 
 const TourCard = ({ tour }) => {
-  const formattedDate = tour.startDates?.[0]
-    ? new Date(tour.startDates[0]).toLocaleString('en-us', {
-        month: 'long',
-        year: 'numeric',
-      })
-    : 'Upcoming';
+  const formattedDate = upcomingDepartureLabel(tour.startDates);
 
   return (
     <div className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-200/80 flex flex-col">

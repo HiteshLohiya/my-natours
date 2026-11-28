@@ -1,4 +1,5 @@
 import useAction from '../hooks/useAction';
+import { validateNewPassword } from '../services/passwords';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
@@ -19,6 +20,7 @@ const Signup = () => {
     e.preventDefault();
     action.run(signal => {
       if (password !== passwordConfirm) throw new Error('Passwords do not match.');
+      validateNewPassword(password);
       return signup({ name, email, password, passwordConfirm }, signal);
     }, '', () => navigate('/'));
   };
@@ -38,6 +40,7 @@ const Signup = () => {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <p className="text-xs text-slate-600">New passwords: at least 8 characters, at most 72 UTF-8 bytes. Unicode characters may use multiple bytes.</p>
           <div>
             <label htmlFor="Signup-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
               Full Name

@@ -6,8 +6,8 @@ const catchAsync = require("./../utils/catchAsync");
 const AppError = require("./../utils/appError");
 const Email = require("./../utils/email");
 
-const signToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
+const signToken = (user) => {
+  return jwt.sign({ id: user._id, credentialVersion: user.credentialVersion }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN,
   });
 };
@@ -17,7 +17,7 @@ function cookieOptions() {
 }
 
 const createSendToken = (user, statusCode, res) => {
-  const token = signToken(user._id);
+  const token = signToken(user);
   res.cookie("jwt", token, {
     ...cookieOptions(),
     expires: new Date(Math.min(jwt.decode(token).exp * 1000,
@@ -106,7 +106,7 @@ exports.protect = catchAsync(async (req, res, next) => {
   }
 
   // 4) Check if user changed password after the token was issued
-  if (currentUser.changedPasswordAfter(decoded.iat)) {
+  if (currentUser.changedPasswordAfter(decoded.iat, decoded.credentialVersion)) {
     return next(
       new AppError("User recently changed password! Please log in again.", 401)
     );
@@ -178,7 +178,17 @@ exports.resetPassword = catchAsync(async (req, res, next) => {
   user.passwordConfirm = req.body.passwordConfirm;
   user.passwordResetToken = undefined;
   user.passwordResetExpires = undefined;
-  await user.save();
+  // Keep the document validation/hash hooks and consume the token in the same
+  // atomic write. A concurrent reset (or a newer reset request) must not match.
+  user.$where = { passwordResetToken: hashedToken };
+  try {
+    await user.save();
+  } catch (err) {
+    if (err.name === "DocumentNotFoundError") {
+      return next(new AppError("Token is invalid or has expired", 400));
+    }
+    throw err;
+  }
 
   // 3) Update changedPasswordAt property for the user
   // 4) Log the user in, send JWT

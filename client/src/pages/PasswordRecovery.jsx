@@ -24,6 +24,7 @@ export default function PasswordRecovery() {
       <h1 className="text-2xl font-bold">{token ? 'Reset your password' : 'Forgot your password?'}</h1>
       {!action.success && <>
         {token ? <>
+          <p className="text-sm text-slate-600">New passwords allow at most 72 UTF-8 bytes. Unicode characters may use multiple bytes.</p>
           <Field label="New password (at least 8 characters)" name="password" type="password" minLength={8} required autoComplete="new-password" />
           <Field label="Confirm new password" name="passwordConfirm" type="password" minLength={8} required autoComplete="new-password" />
         </> : <Field label="Email address" name="email" type="email" required autoComplete="email" />}

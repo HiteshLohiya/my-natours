@@ -68,7 +68,7 @@ test("backend correctness on a disposable replica set", { skip: !process.env.NAT
   t.after(() => new Promise(resolve => server.close(resolve)));
   async function request(method, route, actor, data) {
     const headers = { "X-Natours-Request": "1" };
-    if (actor) headers.Authorization = "Bearer " + jwt.sign({ id: actor.id }, process.env.JWT_SECRET);
+    if (actor) headers.Authorization = "Bearer " + jwt.sign({ id: actor.id, credentialVersion: actor.credentialVersion }, process.env.JWT_SECRET);
     const multipart = data instanceof FormData;
     if (!multipart) headers["Content-Type"] = "application/json";
     const res = await fetch("http://127.0.0.1:" + server.address().port + "/api/v1" + route, {

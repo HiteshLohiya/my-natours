@@ -64,7 +64,7 @@ test("purchase history, catalog, signup and account flows on a disposable databa
   const tour = tours[0];
   const archived = await Tour.create({ ...tour.toObject(), _id: new mongoose.Types.ObjectId(), name: "Archived Explorer", archived: true });
   await new Review({ review: "Other review", rating: 4, tour: tour._id, user: other._id }).save();
-  const token = jwt.sign({ id: other.id }, process.env.JWT_SECRET);
+  const token = jwt.sign({ id: other.id, credentialVersion: other.credentialVersion }, process.env.JWT_SECRET);
   async function get(path) {
     const res = await fetch(origin + '/api/v1' + path, { headers: { Authorization: 'Bearer ' + token } });
     return { code: res.status, body: await res.json() };

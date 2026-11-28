@@ -1,5 +1,22 @@
 # Final audit status
 
+## Focused follow-up — 28 November 2026
+
+See [focused correctness policy and verification](auth-correctness.md) for NAT-FCP-20261128. The Bundle 6 table/evidence below is historical; this section records the later independent audit and approved patch.
+
+| Finding | Current status |
+|---|---|
+| NAT-AUD-001 | Implemented and verified for new passwords (72 UTF-8 bytes), versioned login rejection and explicit legacy login compatibility. Real DB suite pending tool availability. |
+| NAT-AUD-002 | Token/expiry-conditioned document save; forced concurrent-read regression produces one success/one 400 while retaining hashing. Real MongoDB regression added but skipped. |
+| NAT-AUD-003 | Credential version rotates on password writes; old/same-second JWTs rejected and new session accepted in regressions and isolated HTTPS browser. Versionless legacy accounts remain compatible until credential change. |
+| NAT-AUD-004 | Shared earliest-upcoming helper, invalid/past/empty handling; all nine live tours checked at three widths and source dates unchanged. |
+| NAT-AUD-005 | Deferred as instructed; avatar cleanup not changed. |
+| OPS-01 Atlas connectivity | Resolved by owner's IP access-list change, independently reverified read-only: 9 tours and 27 exact dates; current index inventory matches the saved limitations. |
+
+Latest default suite: 39 passes, zero failures, 4 database-group skips. Full replica-set/TLS regression command is blocked by unavailable/unset NATOURS_TEST_MONGOD. Syntax/lint/build and all 3 npm audits pass. Live tours and a private in-memory HTTPS auth browser pass. No Atlas writes, provider operations, dependency/config changes, commits or pushes. Current local Git history/working-tree credential inspection found no confirmed real secret; actual private env/node_modules exclusions work, with a documented future `.env.production` exclusion gap. User development services left running.
+
+## Bundle 6 status (historical)
+
 Verified means the stated behavior passed a local regression, read-only smoke check or dependency audit. Implemented means the code or workflow exists with a named verification gap. Migration-dependent means the implementation passed a disposable rehearsal and the target database still requires approval. Partial and deferred identify the remaining behavior explicitly. Evidence reflects Bundle 6 and the saved checks in TASK_PROGRESS.md.
 
 | ID | Original issue | Status and evidence |
